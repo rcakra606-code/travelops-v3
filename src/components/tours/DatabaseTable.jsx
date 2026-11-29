@@ -2755,18 +2755,8 @@ const DatabaseTable = ({
       {editingInvoiceTour &&
         createPortal(
           <div
+            className="modal-overlay"
             onClick={() => setEditingInvoiceTour(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: isLight ? 'rgba(11, 21, 40, 0.42)' : 'rgba(3, 7, 18, 0.75)',
-              backdropFilter: 'blur(6px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 10000,
-              padding: '1rem'
-            }}
           >
             <div
               className="card fade-in"

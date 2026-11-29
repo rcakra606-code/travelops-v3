@@ -23,6 +23,7 @@ import { useToast } from '../../context/ToastContext';
 import { buildDocumentDraftsFromAiResult } from '../../utils/documentAiParser';
 import { applicantsToGuestName } from '../../utils/documentApplicantHelpers';
 import { formatIdr } from './documentConstants';
+import ModalPortal from '../shared/ModalPortal';
 
 const ACCEPTED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 const MAX_FILE_BYTES = 12 * 1024 * 1024;
@@ -201,7 +202,8 @@ const DocumentAiImportModal = ({ isOpen, onClose, activeStaff = [], onApplyDraft
   const parsedApplicants = firstDraft?.applicants || [];
 
   return (
-    <div className="modal-overlay" onClick={handleClose}>
+    <ModalPortal>
+      <div className="modal-overlay" onClick={handleClose}>
       <div
         className="modal-content fade-in"
         onClick={(e) => e.stopPropagation()}
@@ -801,6 +803,7 @@ const DocumentAiImportModal = ({ isOpen, onClose, activeStaff = [], onApplyDraft
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

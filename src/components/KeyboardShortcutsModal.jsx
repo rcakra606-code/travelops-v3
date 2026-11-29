@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Keyboard, X } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import ModalPortal from './shared/ModalPortal';
 
 const SHORTCUTS = [
   {
@@ -48,19 +49,15 @@ export const KeyboardShortcutsModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div
-      className="modal-overlay fade-in"
-      style={{
-        zIndex: 999999,
-        background: isLight ? 'rgba(15, 23, 42, 0.45)' : 'rgba(3, 7, 18, 0.75)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px'
-      }}
-      onClick={onClose}
-    >
+    <ModalPortal>
+      <div
+        className="modal-overlay fade-in"
+        style={{
+          zIndex: 'var(--z-modal-critical)',
+          padding: '20px'
+        }}
+        onClick={onClose}
+      >
       <div
         className="modal-content glass"
         role="dialog"
@@ -218,6 +215,7 @@ export const KeyboardShortcutsModal = ({ isOpen, onClose }) => {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

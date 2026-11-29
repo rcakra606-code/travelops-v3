@@ -843,7 +843,7 @@ const TourSummary = ({ onDrillToBookings }) => {
                   borderRadius: '10px',
                   border: '1px solid var(--glass-border-strong)',
                   pointerEvents: 'none',
-                  zIndex: 999999,
+                  zIndex: 'var(--z-tooltip)',
                   fontSize: '0.78rem',
                   fontWeight: '700',
                   boxShadow: '0 12px 28px rgba(2, 6, 23, 0.28)'

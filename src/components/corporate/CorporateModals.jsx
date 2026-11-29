@@ -6,6 +6,7 @@ import {
 import SlideOverDrawer from '../SlideOverDrawer';
 import DraftBanner from '../DraftBanner';
 import ConfirmModal from '../ConfirmModal';
+import ModalPortal from '../shared/ModalPortal';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import {
   CORPORATE_FEE_KEYS,
@@ -37,18 +38,19 @@ const getWhatsAppUrl = (phone) => {
 export const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message }) => {
   if (!isOpen) return null;
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1100 }}>
-      <div 
-        className="modal-content" 
-        style={{ 
-          maxWidth: '440px', 
-          background: 'var(--bg-card)', 
-          border: '1px solid var(--border)', 
-          borderRadius: '16px',
-          padding: '1.75rem',
-          boxShadow: '0 20px 40px rgba(0,0,0,0.45)'
-        }}
-      >
+    <ModalPortal>
+      <div className="modal-overlay fade-in" style={{ zIndex: 'var(--z-modal-confirm)' }}>
+        <div 
+          className="modal-content" 
+          style={{ 
+            maxWidth: '440px', 
+            background: 'var(--bg-card)', 
+            border: '1px solid var(--border)', 
+            borderRadius: '16px',
+            padding: '1.75rem',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.45)'
+          }}
+        >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.25rem' }}>
           <div style={{ 
             width: '44px', 
@@ -108,6 +110,7 @@ export const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message 
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 
@@ -194,12 +197,13 @@ export const AccountFormModal = ({
   };
 
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1050 }} onClick={handleRequestClose}>
-      <div
-        className="modal-content"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '820px', maxHeight: '90vh', overflowY: 'auto', borderRadius: '16px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}
-      >
+    <ModalPortal>
+      <div className="modal-overlay fade-in" onClick={handleRequestClose}>
+        <div
+          className="modal-content"
+          onClick={(e) => e.stopPropagation()}
+          style={{ maxWidth: '820px', maxHeight: '90vh', overflowY: 'auto', borderRadius: '16px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+        >
         <div className="modal-header" style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: `${neonBlue}18`, color: neonBlue, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -764,6 +768,7 @@ export const AccountFormModal = ({
         onCancel={() => setShowConfirmClose(false)}
       />
     </div>
+    </ModalPortal>
   );
 };
 
@@ -782,8 +787,9 @@ export const SalesFormModal = ({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1050 }}>
-      <div className="modal-content" style={{ maxWidth: '600px', borderRadius: '16px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+    <ModalPortal>
+      <div className="modal-overlay fade-in">
+        <div className="modal-content" style={{ maxWidth: '600px', borderRadius: '16px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <div className="modal-header" style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: `${neonBlue}18`, color: neonBlue, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -972,6 +978,7 @@ export const SalesFormModal = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

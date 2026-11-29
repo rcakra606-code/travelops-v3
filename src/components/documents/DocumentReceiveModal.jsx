@@ -1,5 +1,6 @@
 import { Inbox, X, AlertTriangle } from 'lucide-react';
 import { getDocumentStyles } from './documentConstants';
+import ModalPortal from '../shared/ModalPortal';
 
 const DocumentReceiveModal = ({
   receiveDoc,
@@ -14,7 +15,8 @@ const DocumentReceiveModal = ({
   const { subtleSurface, fieldStyle } = getDocumentStyles(isLight);
 
   return (
-    <div className="modal-overlay fade-in">
+    <ModalPortal>
+      <div className="modal-overlay fade-in">
       <div
         className="modal-content"
         style={{
@@ -133,6 +135,7 @@ const DocumentReceiveModal = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

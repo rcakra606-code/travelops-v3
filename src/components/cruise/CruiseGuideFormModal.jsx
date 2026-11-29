@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Plus, Trash2, Save, Ship } from 'lucide-react';
 import { CLIENT_PROFILES, CRUISE_REGIONS } from '../../utils/cruiseSalesGuideData';
 import { slugifyGuideId } from '../../utils/cruiseSalesGuideHelpers';
+import ModalPortal from '../shared/ModalPortal';
 
 const SEGMENTS = ['Value & Family', 'Family Premium', 'Contemporary', 'Premium', 'Ultra-Luxury'];
 const HALAL_OPTIONS = ['Certified Halal Kitchen', 'Pre-Order Halal', 'No-Pork / Veg Options'];
@@ -175,20 +176,11 @@ const CruiseGuideFormModal = ({ isOpen, mode = 'create', initialGuide = null, on
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(2, 6, 23, 0.72)',
-        backdropFilter: 'blur(4px)',
-        zIndex: 1100,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1rem'
-      }}
-      onClick={onClose}
-    >
+    <ModalPortal>
+      <div
+        className="modal-overlay fade-in"
+        onClick={onClose}
+      >
       <div
         className="card"
         style={{
@@ -510,6 +502,7 @@ const CruiseGuideFormModal = ({ isOpen, mode = 'create', initialGuide = null, on
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

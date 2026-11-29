@@ -1,10 +1,12 @@
 import { X } from 'lucide-react';
+import ModalPortal from '../shared/ModalPortal';
 
 // Shared presentational primitives for the Travel Guide & Tips page.
 // All inputs use theme variables so text stays readable in Light & Dark mode.
 
-export const ModalShell = ({ title, subtitle, icon, accent = 'var(--primary)', onClose, maxWidth = '760px', children, footer }) => (
-  <div className="modal-overlay" onClick={onClose}>
+export const ModalShell = ({ title, subtitle, icon, accent = 'var(--primary)', zIndex, onClose, maxWidth = '760px', children, footer }) => (
+  <ModalPortal>
+    <div className="modal-overlay" style={zIndex ? { zIndex } : undefined} onClick={onClose}>
     <div
       className="modal-content"
       onClick={(e) => e.stopPropagation()}
@@ -34,6 +36,7 @@ export const ModalShell = ({ title, subtitle, icon, accent = 'var(--primary)', o
       )}
     </div>
   </div>
+  </ModalPortal>
 );
 
 const baseInput = {
@@ -160,6 +163,7 @@ export const ConfirmModal = ({ open, title, message, confirmLabel = 'Delete', bu
       title={title}
       onClose={onCancel}
       maxWidth="440px"
+      zIndex="var(--z-modal-confirm)"
       accent="var(--danger, #ef4444)"
       footer={
         <>

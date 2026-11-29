@@ -6,13 +6,15 @@ import {
 import SlideOverDrawer from '../SlideOverDrawer';
 import DraftBanner from '../DraftBanner';
 import ConfirmModal from '../ConfirmModal';
+import ModalPortal from '../shared/ModalPortal';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
 // 1. CONFIRM DELETE MODAL
 export const OvertimeConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message }) => {
   if (!isOpen) return null;
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1100 }}>
+    <ModalPortal>
+      <div className="modal-overlay fade-in" style={{ zIndex: 'var(--z-modal-confirm)' }}>
       <div 
         className="modal-content" 
         style={{ 
@@ -83,6 +85,7 @@ export const OvertimeConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, 
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 
@@ -127,7 +130,8 @@ export const OvertimeFormModal = ({
   };
 
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1050 }} onClick={handleRequestClose}>
+    <ModalPortal>
+      <div className="modal-overlay fade-in" onClick={handleRequestClose}>
       <div
         className="modal-content"
         onClick={(e) => e.stopPropagation()}
@@ -291,6 +295,7 @@ export const OvertimeFormModal = ({
         onCancel={() => setShowConfirmClose(false)}
       />
     </div>
+    </ModalPortal>
   );
 };
 

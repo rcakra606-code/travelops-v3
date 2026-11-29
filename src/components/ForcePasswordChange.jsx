@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
+import ModalPortal from './shared/ModalPortal';
 
 const ForcePasswordChange = () => {
   const { user, setUser } = useAuth();
@@ -57,7 +58,8 @@ const ForcePasswordChange = () => {
   };
 
   return (
-    <div className="modal-overlay" style={{ zIndex: 999999, background: 'rgba(5, 5, 5, 0.95)', backdropFilter: 'blur(10px)' }}>
+    <ModalPortal>
+      <div className="modal-overlay" style={{ zIndex: 'var(--z-modal-critical)', background: 'rgba(5, 5, 5, 0.92)' }}>
       <div className="modal-content fade-in card glass" style={{ maxWidth: '420px', textAlign: 'center', background: 'rgba(20, 20, 20, 0.95)', padding: '2.5rem', border: '1px solid rgba(255,255,255,0.05)', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.05)' }}>
         <div style={{ marginBottom: '1.5rem', background: 'rgba(6, 182, 212, 0.1)', color: 'var(--primary)', width: '64px', height: '64px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem', boxShadow: '0 0 20px rgba(6, 182, 212, 0.3)' }}>
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
@@ -107,6 +109,7 @@ const ForcePasswordChange = () => {
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

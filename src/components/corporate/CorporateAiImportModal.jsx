@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { useTheme } from '../../context/ThemeContext';
+import ModalPortal from '../shared/ModalPortal';
 import { useToast } from '../../context/ToastContext';
 import {
   readCorporateSpreadsheetFile,
@@ -412,11 +413,12 @@ const CorporateAiImportModal = ({
   };
 
   return (
-    <div
-      className="modal-overlay fade-in"
-      style={{ zIndex: 1120, padding: '1rem' }}
-      onClick={handleClose}
-    >
+    <ModalPortal>
+      <div
+        className="modal-overlay fade-in"
+        style={{ padding: '1rem' }}
+        onClick={handleClose}
+      >
       <div
         className="modal-content"
         onClick={(e) => e.stopPropagation()}
@@ -1590,6 +1592,7 @@ const CorporateAiImportModal = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

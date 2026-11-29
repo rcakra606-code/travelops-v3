@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Check, Copy, AlertTriangle, ShieldCheck, ShieldAlert, Clock, User, Tag } from 'lucide-react';
 import SlideOverDrawer from '../SlideOverDrawer';
+import ModalPortal from '../shared/ModalPortal';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const baseInputStyle = {
@@ -75,7 +76,8 @@ export const SettingsConfirmModal = ({
   const accentColor = isDanger ? '#ef4444' : 'var(--primary)';
 
   return (
-    <div className="modal-overlay" onClick={onCancel} style={{ zIndex: 1100 }}>
+    <ModalPortal>
+      <div className="modal-overlay" onClick={onCancel} style={{ zIndex: 'var(--z-modal-confirm)' }}>
       <div
         className="modal-content"
         onClick={(e) => e.stopPropagation()}
@@ -149,6 +151,7 @@ export const SettingsConfirmModal = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

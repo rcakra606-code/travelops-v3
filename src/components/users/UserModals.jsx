@@ -3,13 +3,15 @@ import {
   ShieldAlert, X, CheckCircle2, Clock, UserCheck, UserX
 } from 'lucide-react';
 import SlideOverDrawer from '../SlideOverDrawer';
+import ModalPortal from '../shared/ModalPortal';
 
 // 1. CONFIRM DELETE MODAL
 export const UserConfirmDeleteModal = ({ isOpen, onClose, onConfirm, user }) => {
   if (!isOpen || !user) return null;
 
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1100 }}>
+    <ModalPortal>
+      <div className="modal-overlay fade-in" style={{ zIndex: 'var(--z-modal-confirm)' }}>
       <div 
         className="modal-content" 
         style={{ 
@@ -80,6 +82,7 @@ export const UserConfirmDeleteModal = ({ isOpen, onClose, onConfirm, user }) => 
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 
@@ -96,7 +99,8 @@ export const UserFormModal = ({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1050 }}>
+    <ModalPortal>
+      <div className="modal-overlay fade-in">
       <div className="modal-content" style={{ maxWidth: '640px', borderRadius: '16px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <div className="modal-header" style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -219,6 +223,7 @@ export const UserFormModal = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 
@@ -235,7 +240,8 @@ export const ResetPasswordModal = ({
   if (!isOpen || !user) return null;
 
   return (
-    <div className="modal-overlay fade-in" style={{ zIndex: 1050 }}>
+    <ModalPortal>
+      <div className="modal-overlay fade-in">
       <div className="modal-content" style={{ maxWidth: '480px', borderRadius: '16px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <div className="modal-header" style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -299,6 +305,7 @@ export const ResetPasswordModal = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

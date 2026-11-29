@@ -8,6 +8,7 @@ import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import DraftBanner from '../components/DraftBanner';
 import ConfirmModal from '../components/ConfirmModal';
 import AiParserModal from '../components/shared/AiParserModal';
+import ModalPortal from '../components/shared/ModalPortal';
 import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
 import { buildTelecomDraftsFromAi } from '../utils/telecomAiParser';
 import { useFormDraft } from '../hooks/useFormDraft';
@@ -3303,7 +3304,8 @@ const Telecom = () => {
 
       {/* ADD / EDIT / DUPLICATE ORDER MODAL */}
       {isModalOpen && (
-        <div className="modal-overlay" onClick={handleRequestCloseModal}>
+        <ModalPortal>
+          <div className="modal-overlay" onClick={handleRequestCloseModal}>
           <div
             className="modal-content fade-in"
             onClick={(e) => e.stopPropagation()}
@@ -4016,11 +4018,13 @@ const Telecom = () => {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* QUICK PICKUP / RETURN & DEPOSIT SETTLEMENT MODAL */}
       {quickSettlementTel && (
-        <div className="modal-overlay">
+        <ModalPortal>
+          <div className="modal-overlay">
           <div
             className="modal-content fade-in"
             style={{
@@ -4191,6 +4195,7 @@ const Telecom = () => {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* SLIDE-OVER INSPECTOR DRAWER */}

@@ -609,6 +609,10 @@ export function buildFlightConfirmationWhatsAppText(form = {}) {
     String(form.airlinesLabel || '').trim() || summarizeAirlinesFromSegments(enrichedSegments) || '-';
 
   const lines = [];
+  lines.push(
+    'Silakan dicheck Kembali untuk pemesanan tiket dibawah ini silakan dicheck Kembali kesesuaian pemesanan Anda jika sudah sesuai maka mohon reply dengan *CONFIRM*'
+  );
+  lines.push('');
   lines.push('*KONFIRMASI PEMESANAN TIKET PESAWAT*');
   lines.push('================================');
   lines.push(`*Agent Booking Code* : ${String(form.agentBookingCode || '').trim() || '-'}`);

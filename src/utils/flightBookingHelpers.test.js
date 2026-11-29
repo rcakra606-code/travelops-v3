@@ -140,6 +140,11 @@ test('baggage weight vs piece concept, change/refund nonchangeable/nonrefundable
     isNonRefundable: true
   });
 
+  assert.ok(
+    waText.startsWith(
+      'Silakan dicheck Kembali untuk pemesanan tiket dibawah ini silakan dicheck Kembali kesesuaian pemesanan Anda jika sudah sesuai maka mohon reply dengan *CONFIRM*\n\n*KONFIRMASI PEMESANAN TIKET PESAWAT*'
+    )
+  );
   assert.match(waText, /AGT88X/);
   assert.match(waText, /BR99KQ/);
   assert.match(waText, /EVA Air \(BR\)/);

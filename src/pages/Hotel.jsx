@@ -7,6 +7,7 @@ import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import DraftBanner from '../components/DraftBanner';
 import ConfirmModal from '../components/ConfirmModal';
 import AiParserModal from '../components/shared/AiParserModal';
+import ModalPortal from '../components/shared/ModalPortal';
 import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
 import { buildHotelDraftsFromAi } from '../utils/hotelAiParser';
 import { useFormDraft } from '../hooks/useFormDraft';
@@ -2743,7 +2744,8 @@ const Hotel = () => {
 
       {/* ADD / EDIT / DUPLICATE HOTEL BOOKING MODAL */}
       {isModalOpen && (
-        <div className="modal-overlay" onClick={handleRequestCloseModal}>
+        <ModalPortal>
+          <div className="modal-overlay" onClick={handleRequestCloseModal}>
           <div
             className="modal-content fade-in"
             onClick={(e) => e.stopPropagation()}
@@ -3231,6 +3233,7 @@ const Hotel = () => {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* SLIDE-OVER HOTEL INSPECTOR DRAWER */}

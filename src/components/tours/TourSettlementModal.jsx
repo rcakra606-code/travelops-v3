@@ -37,16 +37,9 @@ const TourSettlementModal = ({ tour, onClose }) => {
 
   return createPortal(
     <div
+      className="modal-overlay"
       onClick={onClose}
       style={{
-        position: 'fixed',
-        inset: 0,
-        background: isLight ? 'rgba(11, 21, 40, 0.45)' : 'rgba(3, 7, 18, 0.82)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 99999,
         padding: '1.25rem'
       }}
     >

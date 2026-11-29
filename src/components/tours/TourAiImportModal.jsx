@@ -11,6 +11,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { buildDraftFromAiResult } from '../../utils/tourAiParser';
 import { formatCurrency } from '../../utils/currency';
+import ModalPortal from '../shared/ModalPortal';
 
 const PROCESSING_STAGES = [
   'Membaca dokumen & struktur tabel peserta…',
@@ -168,13 +169,13 @@ const TourAiImportModal = ({ isOpen, onClose, onApplyDraft }) => {
   ].filter(Boolean);
 
   return (
-    <div
-      className="modal-overlay fade-in"
-      style={{ zIndex: 1100 }}
-      onClick={() => {
-        if (!isParsing) onClose();
-      }}
-    >
+    <ModalPortal>
+      <div
+        className="modal-overlay fade-in"
+        onClick={() => {
+          if (!isParsing) onClose();
+        }}
+      >
       <div
         className="modal-content"
         onClick={(e) => e.stopPropagation()}
@@ -656,6 +657,7 @@ const TourAiImportModal = ({ isOpen, onClose, onApplyDraft }) => {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

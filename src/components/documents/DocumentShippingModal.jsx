@@ -1,5 +1,6 @@
 import { Truck, X } from 'lucide-react';
 import { POPULAR_COURIERS, getDocumentStyles } from './documentConstants';
+import ModalPortal from '../shared/ModalPortal';
 
 const DocumentShippingModal = ({
   shippingDoc,
@@ -14,7 +15,8 @@ const DocumentShippingModal = ({
   const { subtleSurface, chipBg, fieldStyle } = getDocumentStyles(isLight);
 
   return (
-    <div className="modal-overlay fade-in">
+    <ModalPortal>
+      <div className="modal-overlay fade-in">
       <div
         className="modal-content"
         style={{
@@ -220,6 +222,7 @@ const DocumentShippingModal = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

@@ -17,6 +17,7 @@ import {
 import { supabase } from '../../supabaseClient';
 import { useToast } from '../../context/ToastContext';
 import { readSpreadsheetMatrix } from '../../utils/aiParserShared';
+import ModalPortal from './ModalPortal';
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024;
 const IMAGE_OR_PDF_EXT = /\.(pdf|jpe?g|png|webp)$/i;
@@ -254,9 +255,10 @@ const AiParserModal = ({
         : '#f59e0b';
 
   return (
-    <div
-      className="modal-overlay"
-      role="dialog"
+    <ModalPortal>
+      <div
+        className="modal-overlay"
+        role="dialog"
       aria-modal="true"
       aria-label={title}
       onPaste={handlePaste}
@@ -666,6 +668,7 @@ const AiParserModal = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

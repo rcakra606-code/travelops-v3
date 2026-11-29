@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useTheme } from '../context/ThemeContext';
 import { Clock, ShieldAlert, LogOut, CheckCircle2 } from 'lucide-react';
+import ModalPortal from './shared/ModalPortal';
 
 const AutoLogout = ({ children }) => {
   const { user, logout, verifySession } = useAuth();
@@ -143,21 +144,14 @@ const AutoLogout = ({ children }) => {
       {children}
       
       {showWarning && user && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(3, 7, 18, 0.78)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: '1.25rem'
-        }}>
+        <ModalPortal>
+          <div
+            className="modal-overlay"
+            style={{
+              zIndex: 'var(--z-modal-critical)',
+              padding: '1.25rem'
+            }}
+          >
           <div className="card fade-in" style={{
             background: isLight ? '#ffffff' : 'var(--bg-card)',
             padding: '2.25rem 2rem',
@@ -312,6 +306,7 @@ const AutoLogout = ({ children }) => {
 
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

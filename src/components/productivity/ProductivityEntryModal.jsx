@@ -1,6 +1,7 @@
 import { Plus, Edit2, X, Lock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { formatIdr, formatNumber } from '../../utils/formatters';
 import { parseDigitsInput } from '../../utils/productivityEngine';
+import ModalPortal from '../shared/ModalPortal';
 
 const SALES_QUICK_ADD = [
   { label: '+10M', value: 10_000_000 },
@@ -36,7 +37,8 @@ const ProductivityEntryModal = ({
   const isProfitExceedingSales = formSalesNum > 0 && formProfitNum > formSalesNum;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <ModalPortal>
+      <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal-content fade-in"
         role="dialog"
@@ -372,6 +374,7 @@ const ProductivityEntryModal = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

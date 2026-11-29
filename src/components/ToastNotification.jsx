@@ -1,5 +1,6 @@
 import { useToast } from '../context/ToastContext';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X, RotateCcw } from 'lucide-react';
+import ModalPortal from './shared/ModalPortal';
 
 const TOAST_ICONS = {
   success: <CheckCircle2 size={18} color="#10b981" />,
@@ -21,7 +22,8 @@ const ToastNotification = () => {
   if (!toasts || toasts.length === 0) return null;
 
   return (
-    <div className="toast-floating-container" role="status" aria-live="polite">
+    <ModalPortal>
+      <div className="toast-floating-container" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -90,6 +92,7 @@ const ToastNotification = () => {
         </div>
       ))}
     </div>
+    </ModalPortal>
   );
 };
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import ModalPortal from './shared/ModalPortal';
 
 const SlideOverDrawer = ({
   isOpen,
@@ -40,14 +41,11 @@ const SlideOverDrawer = ({
   if (!isOpen) return null;
 
   return (
-    <>
+    <ModalPortal>
       {/* Backdrop */}
       <div
         className="slide-drawer-backdrop"
         onClick={onClose}
-        style={{
-          background: isLight ? 'rgba(11, 21, 40, 0.38)' : 'rgba(3, 7, 18, 0.65)'
-        }}
       />
 
       {/* Drawer Panel */}
@@ -154,7 +152,7 @@ const SlideOverDrawer = ({
           </div>
         )}
       </div>
-    </>
+    </ModalPortal>
   );
 };
 

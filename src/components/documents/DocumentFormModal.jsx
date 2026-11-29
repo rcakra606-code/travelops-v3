@@ -38,6 +38,7 @@ import {
 } from '../../utils/documentApplicantHelpers';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import ConfirmModal from '../ConfirmModal';
+import ModalPortal from '../shared/ModalPortal';
 
 const DocumentFormModal = ({
   isOpen,
@@ -210,7 +211,8 @@ const DocumentFormModal = ({
   };
 
   return (
-    <div className="modal-overlay" onClick={handleRequestClose}>
+    <ModalPortal>
+      <div className="modal-overlay" onClick={handleRequestClose}>
       <div
         className="modal-content fade-in"
         onClick={(e) => e.stopPropagation()}
@@ -1154,6 +1156,7 @@ const DocumentFormModal = ({
         onCancel={() => setShowConfirmClose(false)}
       />
     </div>
+    </ModalPortal>
   );
 };
 

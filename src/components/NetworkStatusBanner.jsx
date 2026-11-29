@@ -1,5 +1,6 @@
 import { WifiOff, Wifi } from 'lucide-react';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import ModalPortal from './shared/ModalPortal';
 
 const NetworkStatusBanner = () => {
   const { isOnline, justReconnected } = useNetworkStatus();
@@ -7,16 +8,17 @@ const NetworkStatusBanner = () => {
   if (isOnline && !justReconnected) return null;
 
   return (
-    <div
-      className="no-print"
-      role="alert"
-      aria-live="assertive"
-      style={{
-        position: 'fixed',
-        top: '12px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 99998,
+    <ModalPortal>
+      <div
+        className="no-print"
+        role="alert"
+        aria-live="assertive"
+        style={{
+          position: 'fixed',
+          top: '12px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 'calc(var(--z-toast) + 20)',
         display: 'inline-flex',
         alignItems: 'center',
         gap: '0.6rem',
@@ -41,6 +43,7 @@ const NetworkStatusBanner = () => {
           : 'Koneksi internet terputus — perubahan mungkin gagal tersimpan ke server.'}
       </span>
     </div>
+    </ModalPortal>
   );
 };
 

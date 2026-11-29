@@ -14,6 +14,7 @@ import { useHotels } from '../context/HotelContext';
 import { useDocuments } from '../context/DocumentContext';
 import { useTelecoms } from '../context/TelecomContext';
 import { formatCurrency } from '../utils/currency';
+import ModalPortal from './shared/ModalPortal';
 
 const staticCommands = [
   { id: 'dashboard', name: 'Beranda Operasional', subtitle: 'Dashboard KPI & Action Desk', icon: <Home size={18} />, path: '/' },
@@ -348,21 +349,16 @@ const CommandPaletteDialog = ({ user, onClose }) => {
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 999999,
-        background: 'rgba(2, 6, 23, 0.52)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'center',
-        padding: '9vh 1.25rem 2rem 1.25rem'
-      }}
-      onClick={onClose}
-    >
+    <ModalPortal>
+      <div
+        className="modal-overlay"
+        style={{
+          zIndex: 'var(--z-modal-critical)',
+          alignItems: 'flex-start',
+          padding: '9vh 1.25rem 2rem 1.25rem'
+        }}
+        onClick={onClose}
+      >
       <div
         className="card glass fade-in"
         role="dialog"
@@ -545,6 +541,7 @@ const CommandPaletteDialog = ({ user, onClose }) => {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

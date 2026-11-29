@@ -68,7 +68,7 @@
     left: -260px;
     width: 256px !important;
     height: 100vh;
-    z-index: 1000;
+    z-index: var(--z-mobile-sidebar);
     transition: left 0.24s ease;
   }
 

@@ -7,6 +7,7 @@ import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import DraftBanner from '../components/DraftBanner';
 import ConfirmModal from '../components/ConfirmModal';
 import AiParserModal from '../components/shared/AiParserModal';
+import ModalPortal from '../components/shared/ModalPortal';
 import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
 import { buildCruiseDraftsFromAi } from '../utils/cruiseAiParser';
 import { useFormDraft } from '../hooks/useFormDraft';
@@ -2905,7 +2906,8 @@ const Cruise = () => {
 
       {/* ADD / EDIT / DUPLICATE CABIN MODAL */}
       {isModalOpen && (
-        <div className="modal-overlay" onClick={handleRequestCloseModal}>
+        <ModalPortal>
+          <div className="modal-overlay" onClick={handleRequestCloseModal}>
           <div
             className="modal-content fade-in"
             onClick={(e) => e.stopPropagation()}
@@ -3506,6 +3508,7 @@ const Cruise = () => {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* SLIDE-OVER CRUISE INSPECTOR DRAWER */}

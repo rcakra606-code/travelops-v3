@@ -4,6 +4,7 @@ import {
   CheckCheck, StopCircle, Ship, PlusCircle, MinusCircle, Wrench, Clock
 } from 'lucide-react';
 import { getCruiseFreshnessStatus } from '../../utils/cruiseAiFreshnessAgent';
+import ModalPortal from '../shared/ModalPortal';
 
 const formatShortVal = (val) => {
   if (Array.isArray(val)) return val.join(', ');
@@ -125,20 +126,11 @@ const CruiseAiFreshnessModal = ({
   const actionableCount = auditResults.filter((r) => r.totalChanges > 0).length;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(2, 6, 23, 0.72)',
-        backdropFilter: 'blur(4px)',
-        zIndex: 1120,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1rem'
-      }}
-      onClick={() => !isScanning && onClose()}
-    >
+    <ModalPortal>
+      <div
+        className="modal-overlay fade-in"
+        onClick={() => !isScanning && onClose()}
+      >
       <div
         className="card"
         style={{
@@ -564,6 +556,7 @@ const CruiseAiFreshnessModal = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

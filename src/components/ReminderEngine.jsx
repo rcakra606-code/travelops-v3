@@ -745,7 +745,7 @@ const ReminderEngine = () => {
         borderRadius: '12px',
         padding: '1rem 1.25rem',
         boxShadow: '0 20px 40px rgba(0, 0, 0, 0.6)',
-        zIndex: 9999,
+        zIndex: 'calc(var(--z-copilot) + 8)',
         maxWidth: '440px'
       }}
     >

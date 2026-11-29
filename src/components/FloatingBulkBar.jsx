@@ -20,7 +20,7 @@ const FloatingBulkBar = ({
         bottom: '24px',
         left: '50%',
         transform: 'translateX(-50%)',
-        zIndex: 50,
+        zIndex: 'var(--z-floating-bar)',
         display: 'flex',
         alignItems: 'center',
         gap: '12px',

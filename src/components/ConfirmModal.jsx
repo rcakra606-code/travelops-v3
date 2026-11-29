@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import ModalPortal from './shared/ModalPortal';
 
 const ConfirmModal = ({
   isOpen,
@@ -46,35 +47,32 @@ const ConfirmModal = ({
       : '#0284c7';
 
   return (
-    <div
-      className="modal-overlay"
-      style={{
-        zIndex: 10000,
-        background: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1rem'
-      }}
-      onClick={onCancel}
-    >
+    <ModalPortal>
       <div
-        className="modal-content fade-in"
+        className="modal-overlay"
         style={{
-          maxWidth: '460px',
-          width: '100%',
-          padding: '1.5rem',
-          borderRadius: '18px',
-          background: 'var(--glass-bg-elevated, var(--bg-card))',
-          backdropFilter: 'var(--glass-blur-heavy, blur(20px))',
-          WebkitBackdropFilter: 'var(--glass-blur-heavy, blur(20px))',
-          border: '1px solid var(--glass-border-strong, var(--border))',
-          boxShadow: 'var(--glass-highlight), 0 25px 50px -12px rgba(0, 0, 0, 0.55)',
-          position: 'relative'
+          zIndex: 'var(--z-modal-confirm)'
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={onCancel}
       >
+        <div
+          className="modal-content fade-in"
+          role="alertdialog"
+          aria-modal="true"
+          style={{
+            maxWidth: '460px',
+            width: '100%',
+            padding: '1.5rem',
+            borderRadius: '18px',
+            background: 'var(--glass-bg-elevated, var(--bg-card))',
+            backdropFilter: 'var(--glass-blur-heavy, blur(20px))',
+            WebkitBackdropFilter: 'var(--glass-blur-heavy, blur(20px))',
+            border: '1px solid var(--glass-border-strong, var(--border))',
+            boxShadow: 'var(--glass-highlight), 0 25px 50px -12px rgba(0, 0, 0, 0.55)',
+            position: 'relative'
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.25rem' }}>
           <div
             style={{
@@ -138,8 +136,9 @@ const ConfirmModal = ({
             {confirmText}
           </button>
         </div>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

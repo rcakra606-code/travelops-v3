@@ -1,6 +1,7 @@
 import { Copy, Trash2, Edit2, AlertTriangle } from 'lucide-react';
 import SlideOverDrawer from '../SlideOverDrawer';
 import { formatIdr, formatCompactIdr, formatPercent } from '../../utils/formatters';
+import ModalPortal from '../shared/ModalPortal';
 
 const ProductivityInspectorDrawer = ({
   drawerState,
@@ -223,15 +224,16 @@ const ProductivityInspectorDrawer = ({
 
       {/* Delete Confirmation AlertDialog */}
       {confirmState.isOpen && (
-        <div className="modal-overlay" onClick={onCloseConfirm}>
-          <div
-            className="modal-content fade-in"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="prod-delete-confirm-title"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: '430px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '1.35rem' }}
-          >
+        <ModalPortal>
+          <div className="modal-overlay" style={{ zIndex: 'var(--z-modal-confirm)' }} onClick={onCloseConfirm}>
+            <div
+              className="modal-content fade-in"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="prod-delete-confirm-title"
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxWidth: '430px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '1.35rem' }}
+            >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.7rem' }}>
               <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(244, 63, 94, 0.14)', color: 'var(--danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <AlertTriangle size={18} aria-hidden="true" />
@@ -258,6 +260,7 @@ const ProductivityInspectorDrawer = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );
