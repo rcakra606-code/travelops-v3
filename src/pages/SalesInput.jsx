@@ -2617,12 +2617,7 @@ const SalesInput = () => {
                       className="data-table"
                       style={{ width: '100%', minWidth: '1060px' }}
                     >
-                      <thead
-                        style={{
-                          background: 'var(--bg-surface)',
-                          borderBottom: '1px solid var(--border)'
-                        }}
-                      >
+                      <thead>
                         <tr>
                           {horizonMode === 'month' && canDelete && (
                             <th style={{ width: '38px', textAlign: 'center' }}>

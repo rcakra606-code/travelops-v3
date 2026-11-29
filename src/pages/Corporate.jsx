@@ -1020,7 +1020,7 @@ const Corporate = () => {
                   <div className="table-sticky-wrapper">
                     <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem', color: 'var(--text-main)', minWidth: '1380px' }}>
                     <thead>
-                      <tr style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)' }}>
+                      <tr>
                         <th rowSpan="2" style={{ padding: '0.75rem', textAlign: 'left', color: neonBlue, width: '220px', fontWeight: '600' }}>Corporate Account</th>
                         {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(m => (
                           <th key={m} colSpan="2" style={{ padding: '0.65rem', textAlign: 'center', color: 'var(--text-main)', borderLeft: '1px solid var(--border)', fontWeight: '600' }}>{m}</th>
@@ -1028,7 +1028,7 @@ const Corporate = () => {
                         <th colSpan="2" style={{ padding: '0.65rem', textAlign: 'center', color: '#10b981', borderLeft: '1px solid var(--border)', fontWeight: '700' }}>YTD Total</th>
                         <th rowSpan="2" style={{ padding: '0.65rem', textAlign: 'center', color: '#f59e0b', borderLeft: '1px solid var(--border)', fontWeight: '600' }}>Growth %</th>
                       </tr>
-                      <tr style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)' }}>
+                      <tr>
                         {Array.from({ length: 13 }).map((_, i) => (
                           <Fragment key={i}>
                             <th style={{ padding: '0.45rem', textAlign: 'right', color: 'var(--text-muted)', borderLeft: '1px solid var(--border)', width: '60px', fontSize: '0.7rem' }}>Sales</th>

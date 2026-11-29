@@ -2130,12 +2130,7 @@ const Hotel = () => {
                     style={isVirtualized ? { maxHeight: '640px', overflowY: 'auto' } : undefined}
                   >
                     <table className="data-table" style={{ width: '100%', minWidth: '1100px' }}>
-                      <thead
-                        style={{
-                          background: 'var(--bg-surface)',
-                          borderBottom: '1px solid var(--border)'
-                        }}
-                      >
+                      <thead>
                         <tr>
                           <th style={{ width: '40px', textAlign: 'center' }}>
                             <input
@@ -2248,7 +2243,7 @@ const Hotel = () => {
 
                       <tbody>
                         {isVirtualized && paddingTop > 0 && (
-                          <tr>
+                          <tr aria-hidden="true">
                             <td colSpan="10" style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
                           </tr>
                         )}
@@ -2558,7 +2553,7 @@ const Hotel = () => {
                         })}
 
                         {isVirtualized && paddingBottom > 0 && (
-                          <tr>
+                          <tr aria-hidden="true">
                             <td colSpan="10" style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
                           </tr>
                         )}

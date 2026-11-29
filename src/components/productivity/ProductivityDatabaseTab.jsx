@@ -313,7 +313,7 @@ const ProductivityDatabaseTab = ({
             </thead>
             <tbody>
               {isVirtualized && paddingTop > 0 && (
-                <tr>
+                <tr aria-hidden="true">
                   <td colSpan={colCount} style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
                 </tr>
               )}
@@ -437,7 +437,7 @@ const ProductivityDatabaseTab = ({
                 );
               })}
               {isVirtualized && paddingBottom > 0 && (
-                <tr>
+                <tr aria-hidden="true">
                   <td colSpan={colCount} style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
                 </tr>
               )}
