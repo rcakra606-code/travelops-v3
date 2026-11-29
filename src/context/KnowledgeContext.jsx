@@ -1,4 +1,4 @@
-import { createContext, useState, useContext, useCallback } from 'react';
+import { createContext, useState, useContext, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
@@ -121,13 +121,20 @@ const generateLocalAudit = (entity, type) => {
 export const KnowledgeProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [activated, setActivated] = useState(false);
 
-  const { data: kbSnapshot, isLoading: loading } = useQuery({
+  const activate = useCallback(() => {
+    setActivated(true);
+  }, []);
+
+  const { data: kbSnapshot, isLoading } = useQuery({
     queryKey: QUERY_KEYS.knowledge,
     queryFn: loadKnowledgeFromDb,
-    enabled: Boolean(user),
+    enabled: Boolean(user && activated),
     staleTime: 5 * 60 * 1000
   });
+
+  const loading = isLoading || (Boolean(user) && !activated);
 
   const countries = kbSnapshot?.countries || [];
   const cities = kbSnapshot?.cities || [];
@@ -1242,7 +1249,8 @@ Respond ONLY with valid JSON:
         checkEntityFreshness,
         runBatchKnowledgeChecker,
         applyEntityUpdate,
-        applyAllPendingUpdates
+        applyAllPendingUpdates,
+        activate
       }}
     >
       {children}
@@ -1251,4 +1259,11 @@ Respond ONLY with valid JSON:
 };
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useKnowledge = () => useContext(KnowledgeContext);
+export const useKnowledge = () => {
+  const ctx = useContext(KnowledgeContext);
+  const activate = ctx?.activate;
+  useEffect(() => {
+    activate?.();
+  }, [activate]);
+  return ctx;
+};

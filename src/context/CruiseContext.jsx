@@ -1,8 +1,10 @@
-import { createContext, useContext, useCallback } from 'react';
+import { createContext, useContext, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
 import { useAuth } from './AuthContext';
+import { getArchiveCutoffDate, getArchiveCutoffTimestamp } from '../utils/archiveScope';
+import { assertRecordVersionFresh } from '../utils/concurrencyGuard';
 
 const CruiseContext = createContext(null);
 
@@ -105,52 +107,66 @@ const pickImportField = (row, keys) => {
   return '';
 };
 
-const loadCruisesFromDb = async () => {
-  const { data, error } = await supabase
+const mapCruiseRow = (c, computedStatusOverride) => {
+  const participants = sanitizeParticipants(c.participants);
+  const syncedPaxCount =
+    participants.length > 0
+      ? 1 + participants.length
+      : Math.max(1, Number(c.pax_count) || 1);
+  const cleanBookingRef = c.booking_ref || '';
+  const computedStatus =
+    computedStatusOverride || computeCruiseVoyageStatus(c.sailing_start, c.sailing_end, c.status);
+
+  return {
+    id: c.id,
+    cruiseBrand: c.cruise_brand || '',
+    shipName: c.ship_name || '',
+    picName: c.pic_name || '',
+    route: c.route || '',
+    paxCount: syncedPaxCount,
+    sailingStart: c.sailing_start || '',
+    sailingEnd: c.sailing_end || '',
+    cruiseLine: c.cruise_line || '',
+    bookingRef: cleanBookingRef,
+    reservationCode: cleanBookingRef,
+    finalPaymentDate: c.final_payment_date || '',
+    staff: c.staff || '',
+    participants,
+    phoneNumber: c.phone_number || '',
+    email: c.email || '',
+    status: computedStatus,
+    updatedAt: c.updated_at || c.created_at || null
+  };
+};
+
+const loadCruisesFromDb = async ({ includeArchive = false } = {}) => {
+  let query = supabase
     .from('travelops_cruises')
     .select('*')
     .order('created_at', { ascending: false });
+
+  if (!includeArchive) {
+    const cutoffDate = getArchiveCutoffDate(2);
+    const cutoffTs = getArchiveCutoffTimestamp(2);
+    query = query.or(
+      `sailing_start.gte.${cutoffDate},sailing_start.is.null,created_at.gte.${cutoffTs}`
+    );
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
 
-  return (data || []).map((c) => {
-    const participants = sanitizeParticipants(c.participants);
-    const computedStatus = computeCruiseVoyageStatus(c.sailing_start, c.sailing_end, c.status);
-    const syncedPaxCount =
-      participants.length > 0
-        ? 1 + participants.length
-        : Math.max(1, Number(c.pax_count) || 1);
-
-    const cleanBookingRef = c.booking_ref || '';
-
-    return {
-      id: c.id,
-      cruiseBrand: c.cruise_brand || '',
-      shipName: c.ship_name || '',
-      picName: c.pic_name || '',
-      route: c.route || '',
-      paxCount: syncedPaxCount,
-      sailingStart: c.sailing_start || '',
-      sailingEnd: c.sailing_end || '',
-      cruiseLine: c.cruise_line || '',
-      bookingRef: cleanBookingRef,
-      reservationCode: cleanBookingRef,
-      finalPaymentDate: c.final_payment_date || '',
-      staff: c.staff || '',
-      participants,
-      phoneNumber: c.phone_number || '',
-      email: c.email || '',
-      status: computedStatus
-    };
-  });
+  return (data || []).map((c) => mapCruiseRow(c));
 };
 
 export const CruiseProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [includeArchive, setIncludeArchive] = useState(false);
 
   const { data: cruises = [], isLoading: loading } = useQuery({
-    queryKey: QUERY_KEYS.cruises,
-    queryFn: loadCruisesFromDb,
+    queryKey: [...QUERY_KEYS.cruises, includeArchive ? 'all' : 'recent'],
+    queryFn: () => loadCruisesFromDb({ includeArchive }),
     enabled: Boolean(user),
     staleTime: 2 * 60 * 1000
   });
@@ -171,28 +187,29 @@ export const CruiseProvider = ({ children }) => {
       );
       const bookingRefVal = (cruiseData.reservationCode ?? cruiseData.bookingRef ?? '').trim();
 
-      const { error } = await supabase.from('travelops_cruises').insert([
-        {
-          id: newId,
-          cruise_brand: (cruiseData.cruiseBrand || '').trim(),
-          ship_name: (cruiseData.shipName || '').trim(),
-          pic_name: (cruiseData.picName || '').trim(),
-          route: (cruiseData.route || '').trim(),
-          pax_count: computedPax,
-          sailing_start: cruiseData.sailingStart || null,
-          sailing_end: cruiseData.sailingEnd || null,
-          cruise_line: (cruiseData.cruiseLine || '').trim(),
-          booking_ref: bookingRefVal,
-          final_payment_date: cruiseData.finalPaymentDate || null,
-          staff: (cruiseData.staff || '').trim(),
-          participants: cleanParticipants,
-          phone_number: (cruiseData.phoneNumber || '').trim(),
-          email: (cruiseData.email || '').trim(),
-          status: initialStatus
-        }
-      ]);
+      const newRow = {
+        id: newId,
+        cruise_brand: (cruiseData.cruiseBrand || '').trim(),
+        ship_name: (cruiseData.shipName || '').trim(),
+        pic_name: (cruiseData.picName || '').trim(),
+        route: (cruiseData.route || '').trim(),
+        pax_count: computedPax,
+        sailing_start: cruiseData.sailingStart || null,
+        sailing_end: cruiseData.sailingEnd || null,
+        cruise_line: (cruiseData.cruiseLine || '').trim(),
+        booking_ref: bookingRefVal,
+        final_payment_date: cruiseData.finalPaymentDate || null,
+        staff: (cruiseData.staff || '').trim(),
+        participants: cleanParticipants,
+        phone_number: (cruiseData.phoneNumber || '').trim(),
+        email: (cruiseData.email || '').trim(),
+        status: initialStatus
+      };
+
+      const { error } = await supabase.from('travelops_cruises').insert([newRow]);
       if (error) throw error;
-      await fetchCruises();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.cruises }, (prev = []) => [mapCruiseRow(newRow, initialStatus), ...prev]);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cruises });
       return newId;
     } catch (err) {
       console.error('Add cruise error:', err);
@@ -203,6 +220,12 @@ export const CruiseProvider = ({ children }) => {
   const updateCruise = async (id, updatedData) => {
     try {
       const existing = cruises.find((c) => c.id === id);
+      await assertRecordVersionFresh({
+        supabase,
+        table: 'travelops_cruises',
+        id,
+        expectedUpdatedAt: updatedData._expectedUpdatedAt ?? existing?.updatedAt ?? null
+      });
       const dbUpdates = {};
 
       if (updatedData.cruiseBrand !== undefined) dbUpdates.cruise_brand = (updatedData.cruiseBrand || '').trim();
@@ -249,7 +272,33 @@ export const CruiseProvider = ({ children }) => {
 
       const { error } = await supabase.from('travelops_cruises').update(dbUpdates).eq('id', id);
       if (error) throw error;
-      await fetchCruises();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.cruises }, (prev = []) =>
+        prev.map((c) => {
+          if (c.id !== id) return c;
+          const merged = {
+            ...c,
+            cruiseBrand: dbUpdates.cruise_brand ?? c.cruiseBrand,
+            shipName: dbUpdates.ship_name ?? c.shipName,
+            picName: dbUpdates.pic_name ?? c.picName,
+            route: dbUpdates.route ?? c.route,
+            sailingStart: dbUpdates.sailing_start !== undefined ? dbUpdates.sailing_start || '' : c.sailingStart,
+            sailingEnd: dbUpdates.sailing_end !== undefined ? dbUpdates.sailing_end || '' : c.sailingEnd,
+            cruiseLine: dbUpdates.cruise_line ?? c.cruiseLine,
+            bookingRef: dbUpdates.booking_ref ?? c.bookingRef,
+            reservationCode: dbUpdates.booking_ref ?? c.reservationCode,
+            finalPaymentDate:
+              dbUpdates.final_payment_date !== undefined ? dbUpdates.final_payment_date || '' : c.finalPaymentDate,
+            staff: dbUpdates.staff ?? c.staff,
+            phoneNumber: dbUpdates.phone_number ?? c.phoneNumber,
+            email: dbUpdates.email ?? c.email,
+            participants: dbUpdates.participants ?? c.participants,
+            paxCount: dbUpdates.pax_count ?? c.paxCount,
+            status: dbUpdates.status ?? c.status
+          };
+          return merged;
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cruises });
     } catch (err) {
       console.error('Update cruise error:', err);
       throw err;
@@ -260,7 +309,8 @@ export const CruiseProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_cruises').delete().eq('id', id);
       if (error) throw error;
-      await fetchCruises();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.cruises }, (prev = []) => prev.filter((c) => c.id !== id));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cruises });
     } catch (err) {
       console.error('Delete cruise error:', err);
       throw err;
@@ -270,13 +320,18 @@ export const CruiseProvider = ({ children }) => {
   const bulkUpdateCruiseStatus = async (ids, targetStatus) => {
     if (!Array.isArray(ids) || ids.length === 0) return;
     try {
+      const idSet = new Set(ids);
       if (isCancelledStatus(targetStatus)) {
         const { error } = await supabase
           .from('travelops_cruises')
           .update({ status: 'Cancelled' })
           .in('id', ids);
         if (error) throw error;
+        queryClient.setQueriesData({ queryKey: QUERY_KEYS.cruises }, (prev = []) =>
+          prev.map((c) => (idSet.has(c.id) ? { ...c, status: 'Cancelled' } : c))
+        );
       } else {
+        const nextStatusById = new Map();
         await Promise.all(
           ids.map((id) => {
             const target = cruises.find((c) => c.id === id);
@@ -285,11 +340,15 @@ export const CruiseProvider = ({ children }) => {
               target?.sailingEnd,
               'AUTO'
             );
+            nextStatusById.set(id, nextStatus);
             return supabase.from('travelops_cruises').update({ status: nextStatus }).eq('id', id);
           })
         );
+        queryClient.setQueriesData({ queryKey: QUERY_KEYS.cruises }, (prev = []) =>
+          prev.map((c) => (nextStatusById.has(c.id) ? { ...c, status: nextStatusById.get(c.id) } : c))
+        );
       }
-      await fetchCruises();
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cruises });
     } catch (err) {
       console.error('Bulk status update error:', err);
       throw err;
@@ -301,7 +360,9 @@ export const CruiseProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_cruises').delete().in('id', ids);
       if (error) throw error;
-      await fetchCruises();
+      const idSet = new Set(ids);
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.cruises }, (prev = []) => prev.filter((c) => !idSet.has(c.id)));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cruises });
     } catch (err) {
       console.error('Bulk delete cruises error:', err);
       throw err;
@@ -457,7 +518,9 @@ export const CruiseProvider = ({ children }) => {
         deleteCruise,
         bulkUpdateCruiseStatus,
         bulkDeleteCruises,
-        bulkImportCruises
+        bulkImportCruises,
+        includeArchive,
+        setIncludeArchive
       }}
     >
       {children}

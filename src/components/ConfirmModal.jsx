@@ -65,12 +65,12 @@ const ConfirmModal = ({
           maxWidth: '460px',
           width: '100%',
           padding: '1.5rem',
-          borderRadius: '16px',
-          background: isLight ? '#ffffff' : '#0f172a',
-          border: isLight ? '1px solid #e2e8f0' : '1px solid #1e293b',
-          boxShadow: isLight
-            ? '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)'
-            : '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+          borderRadius: '18px',
+          background: 'var(--glass-bg-elevated, var(--bg-card))',
+          backdropFilter: 'var(--glass-blur-heavy, blur(20px))',
+          WebkitBackdropFilter: 'var(--glass-blur-heavy, blur(20px))',
+          border: '1px solid var(--glass-border-strong, var(--border))',
+          boxShadow: 'var(--glass-highlight), 0 25px 50px -12px rgba(0, 0, 0, 0.55)',
           position: 'relative'
         }}
         onClick={(e) => e.stopPropagation()}

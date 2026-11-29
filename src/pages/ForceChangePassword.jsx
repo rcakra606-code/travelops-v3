@@ -41,8 +41,15 @@ const ForceChangePassword = () => {
 
       if (dbError) throw dbError;
 
-      // Success! Force reload to re-evaluate AuthContext state
-      alert('Password changed successfully! Please log in again with your new password.');
+      // Success! Redirect to login with a clean status banner on the sign-in screen
+      try {
+        sessionStorage.setItem(
+          'travelops_logout_reason',
+          'Password changed successfully! Please log in again with your new password.'
+        );
+      } catch {
+        // Ignore storage errors
+      }
       await logout();
       navigate('/login');
     } catch (err) {

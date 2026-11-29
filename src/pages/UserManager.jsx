@@ -1,6 +1,4 @@
 import { useState, useMemo } from 'react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import Pagination from '../components/Pagination';
 import ExportMenu from '../components/ExportMenu';
 import BiPageHeader from '../components/bi/BiPageHeader';
@@ -30,8 +28,6 @@ const UserManager = () => {
   const isLight = theme === 'light';
   const neonBlue = isLight ? '#0284c7' : '#38bdf8';
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  
   // Modals & Drawer State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -60,9 +56,6 @@ const UserManager = () => {
   };
 
   const [formData, setFormData] = useState(initialFormData);
-
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
-  const closeMobile = () => window.innerWidth <= 768 && setIsSidebarOpen(false);
 
   // --- Telemetry KPIs ---
   const totalUsers = users.length;
@@ -271,14 +264,8 @@ const UserManager = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} toggleSidebar={toggleSidebar} closeMobile={closeMobile} />
-      
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-        
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
 
             {/* HEADER BAR */}
             <BiPageHeader
@@ -634,8 +621,6 @@ const UserManager = () => {
 
             </div>
 
-          </div>
-        </div>
       </div>
 
       {/* 360° USER DOSSIER DRAWER */}
@@ -679,8 +664,7 @@ const UserManager = () => {
         onConfirm={handleExecuteDelete}
         user={userToDelete}
       />
-
-    </div>
+    </>
   );
 };
 

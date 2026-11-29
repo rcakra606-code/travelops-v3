@@ -299,21 +299,22 @@ const PublicTracker = () => {
     <div
       style={{
         minHeight: '100vh',
-        background: 'var(--bg-dark)',
+        backgroundColor: 'var(--bg-dark)',
+        backgroundImage: 'var(--bg-mesh)',
         color: 'var(--text-main)',
         padding: '2rem 1.5rem 3.5rem'
       }}
     >
       {/* Friendly Brand Top Header */}
       <header
+        className="card"
         style={{
           maxWidth: '860px',
           margin: '0 auto 1.75rem auto',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          borderBottom: '1px solid var(--border)',
-          paddingBottom: '1rem',
+          padding: '0.85rem 1.25rem',
           gap: '0.75rem',
           flexWrap: 'wrap'
         }}

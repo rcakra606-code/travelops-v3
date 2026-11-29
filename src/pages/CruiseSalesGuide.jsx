@@ -1,13 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import ConfirmModal from '../components/ConfirmModal';
-import CruiseGuideDossierDrawer from '../components/cruise/CruiseGuideDossierDrawer';
-import CruiseGuideFormModal from '../components/cruise/CruiseGuideFormModal';
-import CruiseAiFreshnessModal from '../components/cruise/CruiseAiFreshnessModal';
-import FleetExplorerTab from '../components/cruise/FleetExplorerTab';
+import SkeletonLoader from '../components/SkeletonLoader';
 import {
   CabinDeckTab,
   ComparisonTab,
@@ -16,6 +11,11 @@ import {
   PricingCalculatorTab,
   SeasonalityTab
 } from '../components/cruise/CruiseGuideTabs';
+
+const CruiseGuideDossierDrawer = lazy(() => import('../components/cruise/CruiseGuideDossierDrawer'));
+const CruiseGuideFormModal = lazy(() => import('../components/cruise/CruiseGuideFormModal'));
+const CruiseAiFreshnessModal = lazy(() => import('../components/cruise/CruiseAiFreshnessModal'));
+const FleetExplorerTab = lazy(() => import('../components/cruise/FleetExplorerTab'));
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
 import { useAuth } from '../context/AuthContext';
@@ -91,7 +91,6 @@ const fetchCruiseGuidesFromDb = async () => {
 };
 
 const CruiseSalesGuide = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('brands');
   const [fleetBrandFilter, setFleetBrandFilter] = useState('all');
   const [fleetFilterNonce, setFleetFilterNonce] = useState(0);
@@ -504,43 +503,24 @@ const CruiseSalesGuide = () => {
   };
 
   return (
-    <div className="app-container">
-      <Sidebar
-        isOpen={isSidebarOpen}
-        closeMobile={() => {
-          if (window.innerWidth <= 768) setIsSidebarOpen(false);
-        }}
-      />
+    <>
       <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={() => setIsSidebarOpen(false)}
-      />
-
-      <main className="main-content">
-        <TopNav
-          toggleSidebar={() => setIsSidebarOpen((v) => !v)}
-          title="Panduan Penjualan Kapal Pesiar"
-        />
-
-        <div className="content-area fade-in">
-          <div
-            className="page-container"
-            style={{
-              maxWidth: '1460px',
-              margin: '0 auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1.15rem',
-              paddingBottom: '4.5rem'
-            }}
-          >
+        className="page-container fade-in"
+        style={{
+          maxWidth: '1460px',
+          margin: '0 auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.15rem',
+          paddingBottom: '4.5rem'
+        }}
+      >
             {/* Hero Header */}
             <div
               className="card"
               style={{
                 padding: '1.35rem 1.5rem',
-                background: 'linear-gradient(135deg, rgba(14,165,233,0.11) 0%, rgba(37,99,235,0.05) 55%, var(--bg-card) 100%)',
-                borderLeft: '4px solid var(--primary)',
+                background: 'linear-gradient(135deg, rgba(14,165,233,0.14) 0%, rgba(37,99,235,0.06) 55%, var(--bg-card) 100%)',
                 overflow: 'visible'
               }}
             >
@@ -1146,20 +1126,22 @@ const CruiseSalesGuide = () => {
             )}
 
             {activeTab === 'fleet' && (
-              <FleetExplorerTab
-                key={`fleet-${fleetBrandFilter}-${fleetFilterNonce}`}
-                guides={guides}
-                initialBrandId={fleetBrandFilter}
-                canEdit={canEdit}
-                onOpenBrandDossier={(id) => setSelectedGuideId(id)}
-                onCreateBooking={handleCreateBooking}
-                onAuditShip={handleAuditSingleShip}
-                auditingShipKey={auditingShipKey}
-                shipAuditMap={shipAuditMap}
-                onApplyAudit={(r) => applyAuditResultToDb(r)}
-                consultantName={user?.name || ''}
-                toast={toast}
-              />
+              <Suspense fallback={<SkeletonLoader type="table" />}>
+                <FleetExplorerTab
+                  key={`fleet-${fleetBrandFilter}-${fleetFilterNonce}`}
+                  guides={guides}
+                  initialBrandId={fleetBrandFilter}
+                  canEdit={canEdit}
+                  onOpenBrandDossier={(id) => setSelectedGuideId(id)}
+                  onCreateBooking={handleCreateBooking}
+                  onAuditShip={handleAuditSingleShip}
+                  auditingShipKey={auditingShipKey}
+                  shipAuditMap={shipAuditMap}
+                  onApplyAudit={(r) => applyAuditResultToDb(r)}
+                  consultantName={user?.name || ''}
+                  toast={toast}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'compare' && (
@@ -1190,53 +1172,61 @@ const CruiseSalesGuide = () => {
             )}
 
             {activeTab === 'playbook' && <PlaybookTab toast={toast} />}
-          </div>
-        </div>
-      </main>
+      </div>
 
       {/* Dossier Drawer */}
-      <CruiseGuideDossierDrawer
-        guide={selectedGuide}
-        onClose={() => setSelectedGuideId(null)}
-        canEdit={canEdit}
-        onEdit={(g) => setFormModal({ mode: 'edit', guide: g, key: `edit-${g.id}-${Date.now()}` })}
-        onDelete={(g) => setDeleteTarget(g)}
-        onCreateBooking={handleCreateBooking}
-        onAuditBrand={handleAuditSingleBrandInDrawer}
-        auditingBrandId={auditingBrandId}
-        singleAuditResult={singleAuditResult}
-        onApplyAudit={(r) => applyAuditResultToDb(r)}
-        onMarkVerified={handleMarkVerified}
-        bookingCount={selectedGuide ? bookingCountByBrand[selectedGuide.id] || 0 : 0}
-        consultantName={user?.name || ''}
-        toast={toast}
-      />
+      {selectedGuide && (
+        <Suspense fallback={null}>
+          <CruiseGuideDossierDrawer
+            guide={selectedGuide}
+            onClose={() => setSelectedGuideId(null)}
+            canEdit={canEdit}
+            onEdit={(g) => setFormModal({ mode: 'edit', guide: g, key: `edit-${g.id}-${Date.now()}` })}
+            onDelete={(g) => setDeleteTarget(g)}
+            onCreateBooking={handleCreateBooking}
+            onAuditBrand={handleAuditSingleBrandInDrawer}
+            auditingBrandId={auditingBrandId}
+            singleAuditResult={singleAuditResult}
+            onApplyAudit={(r) => applyAuditResultToDb(r)}
+            onMarkVerified={handleMarkVerified}
+            bookingCount={selectedGuide ? bookingCountByBrand[selectedGuide.id] || 0 : 0}
+            consultantName={user?.name || ''}
+            toast={toast}
+          />
+        </Suspense>
+      )}
 
       {/* Cruise AI Freshness Agent Modal */}
-      <CruiseAiFreshnessModal
-        isOpen={showAiAgent}
-        guides={guides}
-        canEdit={canEdit}
-        auditResults={auditResults}
-        lastScanAt={lastAiScanAt}
-        onRunAuditBrand={handleRunAuditBrand}
-        onApplyAudit={(r) => applyAuditResultToDb(r)}
-        onMarkVerified={handleMarkVerified}
-        onApplyAllUpdates={handleApplyAllUpdates}
-        onClearResults={() => setAuditResults([])}
-        onClose={() => setShowAiAgent(false)}
-      />
+      {showAiAgent && (
+        <Suspense fallback={null}>
+          <CruiseAiFreshnessModal
+            isOpen={showAiAgent}
+            guides={guides}
+            canEdit={canEdit}
+            auditResults={auditResults}
+            lastScanAt={lastAiScanAt}
+            onRunAuditBrand={handleRunAuditBrand}
+            onApplyAudit={(r) => applyAuditResultToDb(r)}
+            onMarkVerified={handleMarkVerified}
+            onApplyAllUpdates={handleApplyAllUpdates}
+            onClearResults={() => setAuditResults([])}
+            onClose={() => setShowAiAgent(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Admin Add/Edit Modal */}
       {formModal && (
-        <CruiseGuideFormModal
-          key={formModal.key}
-          isOpen
-          mode={formModal.mode}
-          initialGuide={formModal.guide}
-          onClose={() => setFormModal(null)}
-          onSave={handleSaveGuide}
-        />
+        <Suspense fallback={null}>
+          <CruiseGuideFormModal
+            key={formModal.key}
+            isOpen
+            mode={formModal.mode}
+            initialGuide={formModal.guide}
+            onClose={() => setFormModal(null)}
+            onSave={handleSaveGuide}
+          />
+        </Suspense>
       )}
 
       {/* Delete Confirmation */}
@@ -1250,7 +1240,7 @@ const CruiseSalesGuide = () => {
         onConfirm={handleDeleteGuide}
         onCancel={() => setDeleteTarget(null)}
       />
-    </div>
+    </>
   );
 };
 

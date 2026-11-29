@@ -37,6 +37,7 @@ import {
 } from './src/utils/flightReservationPrompt.js';
 import { validateCruiseAuditPayload } from './src/utils/cruiseAiFreshnessAgent.js';
 import { runCruiseAiAudit } from './server/cruiseFreshnessRunner.js';
+import { findCrudAiRoute, executeCrudAiParse } from './server/crudAiHandlers.js';
 
 dotenv.config();
 
@@ -718,6 +719,35 @@ const devApiPlugin = () => ({
         return;
       }
 
+      // 12. Unified Dev Handler for All CRUD AI Parsers (Hotel, Cruise, Telecom, Sales, Productivity, Overtime, Corporate Sales)
+      const crudAiSpec = req.method === 'POST' ? findCrudAiRoute((req.url || '').split('?')[0]) : null;
+      if (crudAiSpec) {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            const client = getDevAiClient();
+            const result = await executeCrudAiParse(crudAiSpec, payload, {
+              client,
+              runGeminiFallback
+            });
+            res.statusCode = result.status;
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify(result.payload));
+          } catch (err) {
+            console.error(`[DEV CRUD AI PARSER ERROR: ${crudAiSpec.path}]`, err);
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify({
+              success: false,
+              error: err.message || `Gagal memproses data AI (${crudAiSpec.key}).`
+            }));
+          }
+        });
+        return;
+      }
+
       next();
     });
   }
@@ -749,13 +779,28 @@ export default defineConfig(({ mode }) => {
         manifest: false, // Uses existing public/manifest.json
         workbox: {
           sourcemap: false,
-          globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
-          globIgnores: ['**/*.map', '**/dist-bundle-stats.html'],
+          globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}', 'data/*.json'],
+          globIgnores: [
+            '**/*.map',
+            '**/dist-bundle-stats.html',
+            '**/exceljs*.js',
+            '**/jspdf*.js',
+            '**/html2canvas*.js'
+          ],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/unpkg\.com\/world-atlas.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'world-atlas-geojson',
+                cacheableResponse: { statuses: [0, 200] },
+                expiration: { maxEntries: 5, maxAgeSeconds: 60 * 60 * 24 * 60 }
+              }
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'StaleWhileRevalidate',

@@ -1,17 +1,29 @@
-import { createContext, useContext, useEffect, useCallback } from 'react';
+import { createContext, useContext, useEffect, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { normalizeFinancials, isTourPast } from '../utils/tourUtils';
 import { QUERY_KEYS } from '../lib/queryClient';
 import { useAuth } from './AuthContext';
+import { getArchiveCutoffDate, getArchiveCutoffTimestamp } from '../utils/archiveScope';
+import { assertRecordVersionFresh } from '../utils/concurrencyGuard';
 
 const TourContext = createContext(null);
 
-const loadToursFromDb = async () => {
-  const { data, error } = await supabase
+const loadToursFromDb = async ({ includeArchive = false } = {}) => {
+  let query = supabase
     .from('travelops_tours')
     .select('*')
     .order('created_at', { ascending: false });
+
+  if (!includeArchive) {
+    const cutoffDate = getArchiveCutoffDate(2);
+    const cutoffTs = getArchiveCutoffTimestamp(2);
+    query = query.or(
+      `departure_date.gte.${cutoffDate},departure_date.is.null,created_at.gte.${cutoffTs}`
+    );
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
   
   return (data || []).map(t => {
@@ -63,6 +75,7 @@ const loadToursFromDb = async () => {
       claimMdr,
       claimMdrAt,
       claimMdrBy,
+      updatedAt: t.updated_at || t.created_at || null,
       history: t.internals?.history || []
     };
   });
@@ -71,10 +84,11 @@ const loadToursFromDb = async () => {
 export const TourProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [includeArchive, setIncludeArchive] = useState(false);
 
   const { data: tours = [], isLoading: loading } = useQuery({
-    queryKey: QUERY_KEYS.tours,
-    queryFn: loadToursFromDb,
+    queryKey: [...QUERY_KEYS.tours, includeArchive ? 'all' : 'recent'],
+    queryFn: () => loadToursFromDb({ includeArchive }),
     enabled: Boolean(user),
     staleTime: 2 * 60 * 1000
   });
@@ -126,6 +140,23 @@ export const TourProvider = ({ children }) => {
       const claimMdrBy = isClaimMdr ? (tourData.claimMdrBy || tourData.updatedBy || tourData.staffName || 'Staff') : null;
 
       const newId = tourData.id || `T-${Date.now()}`;
+      const newInternals = {
+        ...(tourData.internals || {}),
+        depositNumber: fin.depositNumber,
+        tourCode: tourData.tourCode,
+        bookingCode: tourData.bookingCode,
+        paxCount: tourData.paxCount,
+        staffName: tourData.staffName,
+        claimMdr: isClaimMdr,
+        claimMdrAt: claimMdrAt,
+        claimMdrBy: claimMdrBy,
+        history: [{
+          timestamp: new Date().toISOString(),
+          user: tourData.updatedBy || tourData.staffName || 'System',
+          action: 'Created Record',
+          details: `Initial tour record created with DP: ${fin.depositNumber}${isClaimMdr ? ' (Form Claim MDR dicentang)' : ''}`
+        }]
+      };
       const { error } = await supabase.from('travelops_tours').insert([{
         id: newId,
         country: tourData.country,
@@ -139,26 +170,23 @@ export const TourProvider = ({ children }) => {
         claim_mdr: isClaimMdr,
         claim_mdr_at: claimMdrAt,
         claim_mdr_by: claimMdrBy,
-        internals: {
-          ...(tourData.internals || {}),
-          depositNumber: fin.depositNumber,
-          tourCode: tourData.tourCode,
-          bookingCode: tourData.bookingCode,
-          paxCount: tourData.paxCount,
-          staffName: tourData.staffName,
-          claimMdr: isClaimMdr,
-          claimMdrAt: claimMdrAt,
-          claimMdrBy: claimMdrBy,
-          history: [{
-            timestamp: new Date().toISOString(),
-            user: tourData.updatedBy || tourData.staffName || 'System',
-            action: 'Created Record',
-            details: `Initial tour record created with DP: ${fin.depositNumber}${isClaimMdr ? ' (Form Claim MDR dicentang)' : ''}`
-          }]
-        }
+        internals: newInternals
       }]);
       if (error) throw error;
-      await fetchTours();
+
+      const optimisticTour = {
+        ...tourData,
+        id: newId,
+        status: initialStatus,
+        financials: fin,
+        claimMdr: isClaimMdr,
+        claimMdrAt,
+        claimMdrBy,
+        internals: newInternals,
+        history: newInternals.history
+      };
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.tours }, (prev = []) => [optimisticTour, ...prev]);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tours });
     } catch (err) {
       console.error('Add tour error:', err);
       throw err;
@@ -168,6 +196,13 @@ export const TourProvider = ({ children }) => {
   const updateTour = async (id, updatedData) => {
     try {
       const currentTour = tours.find(t => t.id === id);
+      await assertRecordVersionFresh({
+        supabase,
+        table: 'travelops_tours',
+        id,
+        expectedUpdatedAt: updatedData._expectedUpdatedAt ?? currentTour?.updatedAt ?? null,
+        expectedHistoryLength: currentTour?.history?.length ?? null
+      });
       const dbUpdates = {};
       if (updatedData.country !== undefined) dbUpdates.country = updatedData.country;
       if (updatedData.category !== undefined) dbUpdates.category = updatedData.category;
@@ -244,7 +279,26 @@ export const TourProvider = ({ children }) => {
 
       const { error } = await supabase.from('travelops_tours').update(dbUpdates).eq('id', id);
       if (error) throw error;
-      await fetchTours();
+      const nowIso = new Date().toISOString();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.tours }, (prev = []) =>
+        prev.map((tour) => {
+          if (tour.id !== id) return tour;
+          return {
+            ...tour,
+            ...updatedData,
+            updatedAt: nowIso,
+            status: nextStatus !== undefined ? nextStatus : tour.status,
+            financials: dbUpdates.financials || tour.financials,
+            paxInfo: dbUpdates.pax_info || tour.paxInfo,
+            claimMdr: dbUpdates.claim_mdr !== undefined ? dbUpdates.claim_mdr : tour.claimMdr,
+            claimMdrAt: dbUpdates.claim_mdr_at !== undefined ? dbUpdates.claim_mdr_at : tour.claimMdrAt,
+            claimMdrBy: dbUpdates.claim_mdr_by !== undefined ? dbUpdates.claim_mdr_by : tour.claimMdrBy,
+            internals: newInternals,
+            history: newInternals.history
+          };
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tours });
     } catch (err) {
       console.error('Update tour error:', err);
       throw err;
@@ -255,7 +309,8 @@ export const TourProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_tours').delete().eq('id', id);
       if (error) throw error;
-      await fetchTours();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.tours }, (prev = []) => prev.filter((t) => t.id !== id));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tours });
     } catch (err) {
       console.error('Delete tour error:', err);
     }
@@ -323,7 +378,7 @@ export const TourProvider = ({ children }) => {
   };
 
   return (
-    <TourContext.Provider value={{ tours, addTour, updateTour, deleteTour, bulkImportTours, getStats, loading }}>
+    <TourContext.Provider value={{ tours, addTour, updateTour, deleteTour, bulkImportTours, getStats, loading, includeArchive, setIncludeArchive }}>
       {children}
     </TourContext.Provider>
   );

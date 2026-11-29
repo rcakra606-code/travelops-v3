@@ -1,8 +1,10 @@
-import { createContext, useContext, useCallback } from 'react';
+import { createContext, useContext, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
 import { useAuth } from './AuthContext';
+import { getArchiveCutoffDate, getArchiveCutoffTimestamp } from '../utils/archiveScope';
+import { assertRecordVersionFresh } from '../utils/concurrencyGuard';
 
 const TelecomContext = createContext(null);
 
@@ -91,11 +93,21 @@ const pickImportField = (row, keys) => {
   return '';
 };
 
-const loadTelecomsFromDb = async () => {
-  const { data, error } = await supabase
+const loadTelecomsFromDb = async ({ includeArchive = false } = {}) => {
+  let query = supabase
     .from('travelops_telecoms')
     .select('*')
     .order('created_at', { ascending: false });
+
+  if (!includeArchive) {
+    const cutoffDate = getArchiveCutoffDate(2);
+    const cutoffTs = getArchiveCutoffTimestamp(2);
+    query = query.or(
+      `tanggal_mulai.gte.${cutoffDate},tanggal_mulai.is.null,created_at.gte.${cutoffTs}`
+    );
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
 
   return (data || []).map((t) => {
@@ -117,7 +129,8 @@ const loadTelecomsFromDb = async () => {
       staff: t.staff || '',
       depositStatus: rawDepStatus,
       tanggalPengambilan: t.tanggal_pengambilan || '',
-      tanggalPengembalian: t.tanggal_pengembalian || ''
+      tanggalPengembalian: t.tanggal_pengembalian || '',
+      updatedAt: t.updated_at || t.created_at || null
     };
   });
 };
@@ -125,10 +138,11 @@ const loadTelecomsFromDb = async () => {
 export const TelecomProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [includeArchive, setIncludeArchive] = useState(false);
 
   const { data: telecoms = [], isLoading: loading } = useQuery({
-    queryKey: QUERY_KEYS.telecoms,
-    queryFn: loadTelecomsFromDb,
+    queryKey: [...QUERY_KEYS.telecoms, includeArchive ? 'all' : 'recent'],
+    queryFn: () => loadTelecomsFromDb({ includeArchive }),
     enabled: Boolean(user),
     staleTime: 2 * 60 * 1000
   });
@@ -175,6 +189,13 @@ export const TelecomProvider = ({ children }) => {
 
   const updateTelecom = async (id, updatedData) => {
     try {
+      const existing = telecoms.find((t) => t.id === id);
+      await assertRecordVersionFresh({
+        supabase,
+        table: 'travelops_telecoms',
+        id,
+        expectedUpdatedAt: updatedData._expectedUpdatedAt ?? existing?.updatedAt ?? null
+      });
       const dbUpdates = {};
       if (updatedData.typeProduct !== undefined) {
         dbUpdates.type = (updatedData.typeProduct || '').trim();
@@ -463,7 +484,9 @@ export const TelecomProvider = ({ children }) => {
         deleteTelecom,
         bulkUpdateTelecomWorkflow,
         bulkDeleteTelecoms,
-        bulkImportTelecoms
+        bulkImportTelecoms,
+        includeArchive,
+        setIncludeArchive
       }}
     >
       {children}

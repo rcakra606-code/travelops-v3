@@ -1,11 +1,11 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import CsvImportUtility from '../components/CsvImportUtility';
 import Pagination from '../components/Pagination';
 import ExportMenu from '../components/ExportMenu';
 import FloatingBulkBar from '../components/FloatingBulkBar';
+import ConfirmModal from '../components/ConfirmModal';
+import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
 import SkeletonLoader from '../components/SkeletonLoader';
 import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import BiPageHeader from '../components/bi/BiPageHeader';
@@ -17,7 +17,7 @@ import {
   DocumentReceiveModal,
   DocumentDossierDrawer
 } from '../components/documents/DocumentModals';
-import DocumentAiImportModal from '../components/documents/DocumentAiImportModal';
+const DocumentAiImportModal = lazy(() => import('../components/documents/DocumentAiImportModal'));
 import {
   MONTH_LABELS,
   CHART_COLORS,
@@ -44,6 +44,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useDataTable } from '../hooks/useDataTable';
+import { useVirtualTable } from '../hooks/useVirtualTable';
+import { useUrlParamState } from '../hooks/useUrlFilters';
 import {
   Plus,
   Edit2,
@@ -93,7 +95,9 @@ const Documents = () => {
     deleteDocument,
     bulkUpdateDocumentStatus,
     bulkDeleteDocuments,
-    bulkImportDocuments
+    bulkImportDocuments,
+    includeArchive,
+    setIncludeArchive
   } = useDocuments();
   const { users } = useUsers();
   const { user } = useAuth();
@@ -131,19 +135,18 @@ const Documents = () => {
   const canEditRecord = (recordStaff) =>
     isAdmin || isManager || (isStaff && recordStaff === currentUserName);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  const [activeTab, setActiveTab] = useState(() =>
-    location.state?.openTab === 'database' || location.state?.openId ? 'database' : 'dashboard'
-  );
+  const docsTabOverride =
+    location.state?.openTab === 'database' || location.state?.openId ? 'database' : undefined;
+  const [activeTab, setActiveTab] = useUrlParamState('tab', 'dashboard', docsTabOverride);
   const [showImport, setShowImport] = useState(false);
   const [showAiImportModal, setShowAiImportModal] = useState(false);
   const [aiDraftMeta, setAiDraftMeta] = useState(null);
   const [aiDraftQueue, setAiDraftQueue] = useState([]);
   const [aiQueueTotal, setAiQueueTotal] = useState(0);
-  const [selectedYear, setSelectedYear] = useState('All');
+  const [selectedYear, setSelectedYear] = useUrlParamState('year', 'All');
 
   // Table scope & bulk selection
-  const [tableScope, setTableScope] = useState('all'); // 'all' | 'processing' | 'appointments' | 'urgent_sla' | 'sent' | 'returned' | 'completed' | 'mine'
+  const [tableScope, setTableScope] = useUrlParamState('scope', 'all'); // 'all' | 'processing' | 'appointments' | 'urgent_sla' | 'sent' | 'returned' | 'completed' | 'mine'
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Modal & Drawer states
@@ -151,6 +154,7 @@ const Documents = () => {
   const [editingDoc, setEditingDoc] = useState(null);
   const [isDuplicateMode, setIsDuplicateMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [previewDocId, setPreviewDocId] = useState(() => location.state?.openId || null);
 
   // React to deep-link / Quick Create navigation even when already mounted on /documents
@@ -216,11 +220,6 @@ const Documents = () => {
     () => documents.find((d) => d.id === previewDocId) || null,
     [documents, previewDocId]
   );
-
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   const stripDraftHelperKeys = (draft) => {
     const clean = { ...draft };
@@ -386,22 +385,23 @@ const Documents = () => {
     }
   };
 
-  const handleDelete = async (doc) => {
-    if (
-      !window.confirm(
-        `Delete ${doc.docType || 'document'} record for "${doc.guestName}"? This cannot be undone.`
-      )
-    ) {
-      return;
-    }
-    try {
-      await deleteDocument(doc.id);
-      if (previewDocId === doc.id) setPreviewDocId(null);
-      setSelectedIds((prev) => prev.filter((item) => item !== doc.id));
-      toast.success(`Deleted document for "${doc.guestName}".`);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete document.');
-    }
+  const handleDelete = (doc) => {
+    setConfirmAction({
+      title: 'Delete Document Record?',
+      message: `Delete ${doc.docType || 'document'} record for "${doc.guestName}"? This cannot be undone.`,
+      confirmText: 'Delete Record',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        try {
+          await deleteDocument(doc.id);
+          if (previewDocId === doc.id) setPreviewDocId(null);
+          setSelectedIds((prev) => prev.filter((item) => item !== doc.id));
+          toast.success(`Deleted document for "${doc.guestName}".`);
+        } catch (err) {
+          toast.error(err?.message || 'Failed to delete document.');
+        }
+      }
+    });
   };
 
   const handleOpenShipping = (doc) => {
@@ -480,21 +480,27 @@ const Documents = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (!canDelete || selectedIds.length === 0) return;
-    if (!window.confirm(`Permanently delete ${selectedIds.length} selected document record(s)?`)) {
-      return;
-    }
-    try {
-      await bulkDeleteDocuments(selectedIds);
-      if (previewDocId && selectedIds.includes(previewDocId)) {
-        setPreviewDocId(null);
+    setConfirmAction({
+      title: `Delete ${selectedIds.length} Document(s)?`,
+      message: `Permanently delete ${selectedIds.length} selected document record(s)? This cannot be undone.`,
+      confirmText: 'Delete All Selected',
+      onConfirm: async () => {
+        const idsToDelete = [...selectedIds];
+        setConfirmAction(null);
+        try {
+          await bulkDeleteDocuments(idsToDelete);
+          if (previewDocId && idsToDelete.includes(previewDocId)) {
+            setPreviewDocId(null);
+          }
+          toast.success(`Deleted ${idsToDelete.length} document record(s).`);
+          setSelectedIds([]);
+        } catch (err) {
+          toast.error(err?.message || 'Bulk delete failed.');
+        }
       }
-      toast.success(`Deleted ${selectedIds.length} document record(s).`);
-      setSelectedIds([]);
-    } catch (err) {
-      toast.error(err?.message || 'Bulk delete failed.');
-    }
+    });
   };
 
   const handleCsvImport = async (rows) => {
@@ -671,6 +677,8 @@ const Documents = () => {
     });
   }, [enrichedDocuments, tableScope, currentUserName]);
 
+  const [tablePageSize, setTablePageSize] = useState(15);
+
   const {
     sortConfig,
     filters,
@@ -684,7 +692,24 @@ const Documents = () => {
     setCurrentPage,
     totalItems,
     itemsPerPage
-  } = useDataTable(scopedDocuments, { key: 'receiveDate', direction: 'desc' }, 10);
+  } = useDataTable(scopedDocuments, { key: 'receiveDate', direction: 'desc' }, tablePageSize);
+
+  const {
+    scrollRef: tableScrollRef,
+    isVirtualized,
+    virtualItems,
+    paddingTop,
+    paddingBottom
+  } = useVirtualTable({
+    count: paginatedData.length,
+    estimateSize: 64,
+    overscan: 8,
+    threshold: 40
+  });
+
+  const visibleDocuments = isVirtualized
+    ? virtualItems.map((vi) => paginatedData[vi.index]).filter(Boolean)
+    : paginatedData;
 
   const exportableTableData = useMemo(() => {
     let list = [...scopedDocuments];
@@ -927,19 +952,8 @@ const Documents = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={closeMobile}
-      />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Page Header */}
             <BiPageHeader
               eyebrow="VISA & PASSPORT FULFILLMENT"
@@ -1102,6 +1116,12 @@ const Documents = () => {
                     })}
                   </div>
                 )}
+
+                <ArchiveToggleButton
+                  compact
+                  includeArchive={includeArchive}
+                  onToggle={() => setIncludeArchive((prev) => !prev)}
+                />
 
                 <ExportMenu
                   data={activeTab === 'database' ? exportableTableData : enrichedDocuments}
@@ -2191,7 +2211,11 @@ const Documents = () => {
                     boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.25)'
                   }}
                 >
-                  <div className="table-sticky-wrapper desktop-table-view">
+                  <div
+                    ref={tableScrollRef}
+                    className="table-sticky-wrapper desktop-table-view"
+                    style={isVirtualized ? { maxHeight: '640px', overflowY: 'auto' } : undefined}
+                  >
                     <table className="data-table" style={{ width: '100%', minWidth: '1100px' }}>
                       <thead
                         style={{
@@ -2286,7 +2310,12 @@ const Documents = () => {
                       </thead>
 
                       <tbody>
-                        {paginatedData.map((doc) => {
+                        {isVirtualized && paddingTop > 0 && (
+                          <tr>
+                            <td colSpan="8" style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+                        {visibleDocuments.map((doc) => {
                           const statusMeta = getLogisticsStatusMeta(doc.shippingStatus, isLight);
                           const isSelected = selectedIds.includes(doc.id);
                           const editable = canEditRecord(doc.staff);
@@ -2647,6 +2676,12 @@ const Documents = () => {
                           );
                         })}
 
+                        {isVirtualized && paddingBottom > 0 && (
+                          <tr>
+                            <td colSpan="8" style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+
                         {documents.length === 0 && (
                           <tr>
                             <td colSpan="8" style={{ textAlign: 'center', padding: '2.75rem 1.5rem', color: 'var(--text-muted)' }}>
@@ -2792,6 +2827,10 @@ const Documents = () => {
                     onPageChange={setCurrentPage}
                     totalItems={totalItems}
                     itemsPerPage={itemsPerPage}
+                    onItemsPerPageChange={(nextSize) => {
+                      setTablePageSize(nextSize);
+                      setCurrentPage(1);
+                    }}
                   />
 
                   {/* Floating Bulk Action Bar */}
@@ -2868,17 +2907,19 @@ const Documents = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* MODULAR DOCUMENT DIALOGS & DOSSIER DRAWER */}
-      <DocumentAiImportModal
-        isOpen={showAiImportModal}
-        onClose={() => setShowAiImportModal(false)}
-        activeStaff={activeStaff}
-        onApplyDrafts={handleApplyAiDrafts}
-      />
+      {showAiImportModal && (
+        <Suspense fallback={null}>
+          <DocumentAiImportModal
+            isOpen={showAiImportModal}
+            onClose={() => setShowAiImportModal(false)}
+            activeStaff={activeStaff}
+            onApplyDrafts={handleApplyAiDrafts}
+          />
+        </Suspense>
+      )}
 
       <DocumentFormModal
         isOpen={isModalOpen}
@@ -2944,7 +2985,18 @@ const Documents = () => {
         onNavigate={navigate}
         isLight={isLight}
       />
-    </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmText={confirmAction?.confirmText || 'Delete'}
+        cancelText="Cancel"
+        confirmVariant="danger"
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
+    </>
   );
 };
 

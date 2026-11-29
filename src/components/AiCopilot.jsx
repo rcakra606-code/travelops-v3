@@ -446,10 +446,12 @@ const AiCopilot = () => {
             height: isExpanded ? 'calc(100vh - 40px)' : '600px',
             maxHeight: '90vh',
             zIndex: 9995,
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border)',
-            borderRadius: '12px',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.38)',
+            background: 'var(--glass-bg-elevated, var(--bg-card))',
+            backdropFilter: 'var(--glass-blur-heavy, blur(20px) saturate(165%))',
+            WebkitBackdropFilter: 'var(--glass-blur-heavy, blur(20px) saturate(165%))',
+            border: '1px solid var(--glass-border-strong, var(--border))',
+            borderRadius: '18px',
+            boxShadow: 'var(--glass-highlight), 0 22px 54px rgba(0, 0, 0, 0.42)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -459,9 +461,9 @@ const AiCopilot = () => {
           {/* Header */}
           <div
             style={{
-              padding: '0.75rem 1rem',
-              background: 'var(--bg-surface)',
-              borderBottom: '1px solid var(--border)',
+              padding: '0.78rem 1rem',
+              background: 'var(--glass-bg-subtle, var(--bg-surface))',
+              borderBottom: '1px solid var(--glass-border, var(--border))',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center'

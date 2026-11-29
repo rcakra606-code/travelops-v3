@@ -58,7 +58,11 @@ const SlideOverDrawer = ({
         aria-label={title || 'Slide-over Details Drawer'}
         style={{
           width: `min(${width}, 100vw)`,
-          background: isLight ? '#ffffff' : 'var(--bg-surface)',
+          background: isLight
+          ? 'var(--glass-bg-elevated, rgba(255, 255, 255, 0.9))'
+          : 'var(--glass-bg-elevated, var(--bg-surface))',
+        backdropFilter: 'var(--glass-blur-heavy, blur(20px))',
+        WebkitBackdropFilter: 'var(--glass-blur-heavy, blur(20px))',
           boxShadow: isLight
             ? '-12px 0 42px rgba(0, 119, 255, 0.16)'
             : '-10px 0 40px rgba(0, 0, 0, 0.65)',

@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback } from 'react';
+import { createContext, useContext, useCallback, useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
@@ -160,13 +160,20 @@ const loadProductivityFromDb = async () => {
 export const ProductivityProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [activated, setActivated] = useState(false);
 
-  const { data: productivityData = [], isLoading: loading } = useQuery({
+  const activate = useCallback(() => {
+    setActivated(true);
+  }, []);
+
+  const { data: productivityData = [], isLoading } = useQuery({
     queryKey: QUERY_KEYS.productivity,
     queryFn: loadProductivityFromDb,
-    enabled: Boolean(user),
+    enabled: Boolean(user && activated),
     staleTime: 2 * 60 * 1000
   });
+
+  const loading = isLoading || (Boolean(user) && !activated);
 
   const fetchProductivity = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.productivity });
@@ -351,7 +358,8 @@ export const ProductivityProvider = ({ children }) => {
         updateRecord,
         deleteRecord,
         bulkDeleteRecords,
-        bulkImport
+        bulkImport,
+        activate
       }}
     >
       {children}
@@ -360,4 +368,11 @@ export const ProductivityProvider = ({ children }) => {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useProductivity = () => useContext(ProductivityContext);
+export const useProductivity = () => {
+  const ctx = useContext(ProductivityContext);
+  const activate = ctx?.activate;
+  useEffect(() => {
+    activate?.();
+  }, [activate]);
+  return ctx;
+};

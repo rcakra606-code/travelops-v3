@@ -20,9 +20,14 @@ const BiChartCard = ({
     <section
       className="bi-chart-card"
       style={{
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border)',
-        borderRadius: '10px',
+        position: 'relative',
+        overflow: 'hidden',
+        background: 'var(--glass-bg)',
+        backdropFilter: 'var(--glass-blur)',
+        WebkitBackdropFilter: 'var(--glass-blur)',
+        border: '1px solid var(--glass-border)',
+        borderRadius: '18px',
+        boxShadow: 'var(--glass-shadow), var(--glass-highlight)',
         padding: '1.05rem 1.15rem',
         display: 'flex',
         flexDirection: 'column',

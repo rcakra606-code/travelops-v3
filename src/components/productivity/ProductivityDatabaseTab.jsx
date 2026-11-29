@@ -6,6 +6,7 @@ import ExportMenu from '../ExportMenu';
 import Pagination from '../Pagination';
 import BiChartCard from '../bi/BiChartCard';
 import { formatIdr, formatPercent } from '../../utils/formatters';
+import { useVirtualTable } from '../../hooks/useVirtualTable';
 
 const IMPORT_TEMPLATE_HEADERS = [
   'Period',
@@ -80,6 +81,25 @@ const ProductivityDatabaseTab = ({
     paginatedData,
     totalItems
   } = tableState;
+
+  const {
+    scrollRef: tableScrollRef,
+    isVirtualized,
+    virtualItems,
+    paddingTop,
+    paddingBottom
+  } = useVirtualTable({
+    count: paginatedData.length,
+    estimateSize: 48,
+    overscan: 8,
+    threshold: 40
+  });
+
+  const visibleRows = isVirtualized
+    ? virtualItems.map((vi) => paginatedData[vi.index]).filter(Boolean)
+    : paginatedData;
+
+  const colCount = canDelete ? 10 : 9;
 
   const renderSortIcon = (key) => {
     if (sortConfig.key !== key) return <ChevronDown size={12} style={{ opacity: 0.35 }} aria-hidden="true" />;
@@ -244,7 +264,14 @@ const ProductivityDatabaseTab = ({
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
+        <div
+          ref={tableScrollRef}
+          style={{
+            overflowX: 'auto',
+            maxHeight: isVirtualized ? '620px' : undefined,
+            overflowY: isVirtualized ? 'auto' : undefined
+          }}
+        >
           <table className="bi-table" style={{ minWidth: '940px' }}>
             <thead>
               <tr>
@@ -285,7 +312,12 @@ const ProductivityDatabaseTab = ({
               </tr>
             </thead>
             <tbody>
-              {paginatedData.map((rec) => {
+              {isVirtualized && paddingTop > 0 && (
+                <tr>
+                  <td colSpan={colCount} style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
+                </tr>
+              )}
+              {visibleRows.map((rec) => {
                 const isChecked = selectedIds.includes(rec.id);
                 const editable = canEditRecord(rec);
                 return (
@@ -404,9 +436,14 @@ const ProductivityDatabaseTab = ({
                   </tr>
                 );
               })}
+              {isVirtualized && paddingBottom > 0 && (
+                <tr>
+                  <td colSpan={colCount} style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
+                </tr>
+              )}
               {paginatedData.length === 0 && (
                 <tr>
-                  <td colSpan={canDelete ? 10 : 9} style={{ textAlign: 'center', padding: '2.2rem 1rem', color: 'var(--text-muted)' }}>
+                  <td colSpan={colCount} style={{ textAlign: 'center', padding: '2.2rem 1rem', color: 'var(--text-muted)' }}>
                     {loading ? 'Memuat data produktivitas...' : 'Tidak ada entri yang cocok dengan filter aktif.'}
                   </td>
                 </tr>
@@ -421,6 +458,7 @@ const ProductivityDatabaseTab = ({
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
+          onItemsPerPageChange={onItemsPerPageChange}
         />
       </BiChartCard>
     </div>

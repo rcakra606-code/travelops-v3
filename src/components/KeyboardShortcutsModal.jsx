@@ -15,6 +15,8 @@ const SHORTCUTS = [
     category: 'Operasional & Tindakan Cepat',
     items: [
       { keys: ['Alt', 'N'], label: 'Menu Cepat: Tambah Tour, Dokumen, atau Reservasi Baru' },
+      { keys: ['Ctrl', 'Enter'], label: 'Simpan Cepat Formulir / Modal yang Sedang Diisi' },
+      { keys: ['Alt', 'D'], label: 'Ubah Kepadatan Tabel (Nyaman / Ringkas)' },
       { keys: ['Ctrl', 'Shift', 'A'], label: 'Buka Asisten AI Copilot Operasional' },
       { keys: ['Enter'], label: 'Pilih hasil atau konfirmasi aksi aktif' }
     ]
@@ -60,19 +62,21 @@ export const KeyboardShortcutsModal = ({ isOpen, onClose }) => {
       onClick={onClose}
     >
       <div
-        className="modal-content"
+        className="modal-content glass"
         role="dialog"
         aria-modal="true"
         aria-label="Panduan Pintasan Keyboard TravelOps"
         style={{
           maxWidth: '560px',
           width: '100%',
-          background: isLight ? '#ffffff' : '#0b1329',
-          border: `1.5px solid ${isLight ? '#e2e8f0' : 'rgba(56, 189, 248, 0.25)'}`,
+          background: 'var(--glass-bg-elevated)',
+          backdropFilter: 'var(--glass-blur-heavy)',
+          WebkitBackdropFilter: 'var(--glass-blur-heavy)',
+          border: '1px solid var(--glass-border-strong)',
           borderRadius: '20px',
           padding: '24px 28px',
           boxShadow: isLight
-            ? '0 25px 50px -12px rgba(2, 132, 199, 0.15)'
+            ? '0 25px 50px -12px rgba(2, 132, 199, 0.18)'
             : '0 25px 60px -15px rgba(0, 0, 0, 0.75)'
         }}
         onClick={(e) => e.stopPropagation()}

@@ -1,8 +1,10 @@
-import { createContext, useContext, useCallback } from 'react';
+import { createContext, useContext, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
 import { useAuth } from './AuthContext';
+import { getArchiveCutoffDate, getArchiveCutoffTimestamp } from '../utils/archiveScope';
+import { assertRecordVersionFresh } from '../utils/concurrencyGuard';
 
 const HotelContext = createContext(null);
 
@@ -94,11 +96,21 @@ const pickImportField = (row, keys) => {
   return '';
 };
 
-const loadHotelsFromDb = async () => {
-  const { data, error } = await supabase
+const loadHotelsFromDb = async ({ includeArchive = false } = {}) => {
+  let query = supabase
     .from('travelops_hotels')
     .select('*')
     .order('created_at', { ascending: false });
+
+  if (!includeArchive) {
+    const cutoffDate = getArchiveCutoffDate(2);
+    const cutoffTs = getArchiveCutoffTimestamp(2);
+    query = query.or(
+      `check_in.gte.${cutoffDate},check_in.is.null,created_at.gte.${cutoffTs}`
+    );
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
 
   return (data || []).map((h) => {
@@ -116,7 +128,8 @@ const loadHotelsFromDb = async () => {
       confirmationNumber: h.confirmation_number || '',
       supplierCode: h.supplier_code || '',
       supplierName: h.supplier_name || '',
-      staff: h.staff || ''
+      staff: h.staff || '',
+      updatedAt: h.updated_at || h.created_at || null
     };
   });
 };
@@ -124,10 +137,11 @@ const loadHotelsFromDb = async () => {
 export const HotelProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [includeArchive, setIncludeArchive] = useState(false);
 
   const { data: hotels = [], isLoading: loading } = useQuery({
-    queryKey: QUERY_KEYS.hotels,
-    queryFn: loadHotelsFromDb,
+    queryKey: [...QUERY_KEYS.hotels, includeArchive ? 'all' : 'recent'],
+    queryFn: () => loadHotelsFromDb({ includeArchive }),
     enabled: Boolean(user),
     staleTime: 2 * 60 * 1000
   });
@@ -141,24 +155,40 @@ export const HotelProvider = ({ children }) => {
       const newId = `HTL-${Date.now()}`;
       const initialStatus = computeHotelStayStatus(data.checkIn, data.checkOut, data.status);
 
-      const { error } = await supabase.from('travelops_hotels').insert([
-        {
-          id: newId,
-          hotel_name: (data.hotelName || '').trim(),
-          guest_list: (data.guestList || '').trim(),
-          check_in: data.checkIn || null,
-          check_out: data.checkOut || null,
-          room_type: (data.roomType || '').trim(),
-          region: (data.region || '').trim(),
-          status: initialStatus,
-          confirmation_number: (data.confirmationNumber || '').trim(),
-          supplier_code: (data.supplierCode || '').trim(),
-          supplier_name: (data.supplierName || '').trim(),
-          staff: (data.staff || '').trim()
-        }
-      ]);
+      const newRow = {
+        id: newId,
+        hotel_name: (data.hotelName || '').trim(),
+        guest_list: (data.guestList || '').trim(),
+        check_in: data.checkIn || null,
+        check_out: data.checkOut || null,
+        room_type: (data.roomType || '').trim(),
+        region: (data.region || '').trim(),
+        status: initialStatus,
+        confirmation_number: (data.confirmationNumber || '').trim(),
+        supplier_code: (data.supplierCode || '').trim(),
+        supplier_name: (data.supplierName || '').trim(),
+        staff: (data.staff || '').trim()
+      };
+
+      const { error } = await supabase.from('travelops_hotels').insert([newRow]);
       if (error) throw error;
-      await fetchHotels();
+
+      const optimisticHotel = {
+        id: newId,
+        hotelName: newRow.hotel_name,
+        guestList: newRow.guest_list,
+        checkIn: newRow.check_in || '',
+        checkOut: newRow.check_out || '',
+        roomType: newRow.room_type,
+        region: newRow.region,
+        status: initialStatus,
+        confirmationNumber: newRow.confirmation_number,
+        supplierCode: newRow.supplier_code,
+        supplierName: newRow.supplier_name,
+        staff: newRow.staff
+      };
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.hotels }, (prev = []) => [optimisticHotel, ...prev]);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hotels });
       return newId;
     } catch (err) {
       console.error('Add hotel error:', err);
@@ -169,6 +199,12 @@ export const HotelProvider = ({ children }) => {
   const updateHotel = async (id, updatedData) => {
     try {
       const existing = hotels.find((h) => h.id === id);
+      await assertRecordVersionFresh({
+        supabase,
+        table: 'travelops_hotels',
+        id,
+        expectedUpdatedAt: updatedData._expectedUpdatedAt ?? existing?.updatedAt ?? null
+      });
       const dbUpdates = {};
 
       if (updatedData.hotelName !== undefined) dbUpdates.hotel_name = (updatedData.hotelName || '').trim();
@@ -202,7 +238,26 @@ export const HotelProvider = ({ children }) => {
 
       const { error } = await supabase.from('travelops_hotels').update(dbUpdates).eq('id', id);
       if (error) throw error;
-      await fetchHotels();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.hotels }, (prev = []) =>
+        prev.map((h) => {
+          if (h.id !== id) return h;
+          return {
+            ...h,
+            hotelName: dbUpdates.hotel_name ?? h.hotelName,
+            guestList: dbUpdates.guest_list ?? h.guestList,
+            checkIn: dbUpdates.check_in !== undefined ? dbUpdates.check_in || '' : h.checkIn,
+            checkOut: dbUpdates.check_out !== undefined ? dbUpdates.check_out || '' : h.checkOut,
+            roomType: dbUpdates.room_type ?? h.roomType,
+            region: dbUpdates.region ?? h.region,
+            confirmationNumber: dbUpdates.confirmation_number ?? h.confirmationNumber,
+            supplierCode: dbUpdates.supplier_code ?? h.supplierCode,
+            supplierName: dbUpdates.supplier_name ?? h.supplierName,
+            staff: dbUpdates.staff ?? h.staff,
+            status: dbUpdates.status ?? h.status
+          };
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hotels });
     } catch (err) {
       console.error('Update hotel error:', err);
       throw err;
@@ -213,7 +268,8 @@ export const HotelProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_hotels').delete().eq('id', id);
       if (error) throw error;
-      await fetchHotels();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.hotels }, (prev = []) => prev.filter((h) => h.id !== id));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hotels });
     } catch (err) {
       console.error('Delete hotel error:', err);
       throw err;
@@ -223,22 +279,31 @@ export const HotelProvider = ({ children }) => {
   const bulkUpdateHotelStatus = async (ids, targetStatus) => {
     if (!Array.isArray(ids) || ids.length === 0) return;
     try {
+      const idSet = new Set(ids);
       if (isCancelledStatus(targetStatus)) {
         const { error } = await supabase
           .from('travelops_hotels')
           .update({ status: 'Cancelled' })
           .in('id', ids);
         if (error) throw error;
+        queryClient.setQueriesData({ queryKey: QUERY_KEYS.hotels }, (prev = []) =>
+          prev.map((h) => (idSet.has(h.id) ? { ...h, status: 'Cancelled' } : h))
+        );
       } else {
+        const nextStatusById = new Map();
         await Promise.all(
           ids.map((id) => {
             const target = hotels.find((h) => h.id === id);
             const nextStatus = computeHotelStayStatus(target?.checkIn, target?.checkOut, 'AUTO');
+            nextStatusById.set(id, nextStatus);
             return supabase.from('travelops_hotels').update({ status: nextStatus }).eq('id', id);
           })
         );
+        queryClient.setQueriesData({ queryKey: QUERY_KEYS.hotels }, (prev = []) =>
+          prev.map((h) => (nextStatusById.has(h.id) ? { ...h, status: nextStatusById.get(h.id) } : h))
+        );
       }
-      await fetchHotels();
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hotels });
     } catch (err) {
       console.error('Bulk status update error:', err);
       throw err;
@@ -250,7 +315,9 @@ export const HotelProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_hotels').delete().in('id', ids);
       if (error) throw error;
-      await fetchHotels();
+      const idSet = new Set(ids);
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.hotels }, (prev = []) => prev.filter((h) => !idSet.has(h.id)));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hotels });
     } catch (err) {
       console.error('Bulk delete hotels error:', err);
       throw err;
@@ -332,7 +399,9 @@ export const HotelProvider = ({ children }) => {
         deleteHotel,
         bulkUpdateHotelStatus,
         bulkDeleteHotels,
-        bulkImportHotels
+        bulkImportHotels,
+        includeArchive,
+        setIncludeArchive
       }}
     >
       {children}

@@ -1,9 +1,9 @@
 import { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
-import { AnimatePresence } from 'framer-motion';
 import ProtectedRoute from './ProtectedRoute';
 import RoleRoute from './RoleRoute';
+import AppLayout from './AppLayout';
 import PageWrapper from './PageWrapper';
 
 const SentryRoutes = Sentry.withSentryReactRouterV7Routing(Routes);
@@ -34,8 +34,8 @@ const PublicTracker = lazy(() => import('../pages/PublicTracker'));
 const LoadingFallback = () => (
   <div
     style={{
-      minHeight: '100vh',
-      background: 'var(--bg-dark)',
+      minHeight: 'calc(100vh - 110px)',
+      background: 'transparent',
       padding: '24px 28px',
       display: 'flex',
       flexDirection: 'column',
@@ -97,15 +97,14 @@ const LoadingFallback = () => (
 );
 
 const AnimatedRoutes = () => {
-  const location = useLocation();
-
   return (
     <Suspense fallback={<LoadingFallback />}>
-      <AnimatePresence mode="wait">
-        <SentryRoutes key={location.pathname} location={location}>
-          <Route path="/login" element={<Login />} />
-          <Route path="/track" element={<PublicTracker />} />
-          <Route path="/track/:code" element={<PublicTracker />} />
+      <SentryRoutes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/track" element={<PublicTracker />} />
+        <Route path="/track/:code" element={<PublicTracker />} />
+
+        <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
 
           <Route path="/" element={<ProtectedRoute><PageWrapper><Dashboard /></PageWrapper></ProtectedRoute>} />
           <Route path="/calendar" element={<ProtectedRoute><PageWrapper><OperationsCalendar /></PageWrapper></ProtectedRoute>} />
@@ -128,9 +127,10 @@ const AnimatedRoutes = () => {
           <Route path="/profile" element={<ProtectedRoute><PageWrapper><Profile /></PageWrapper></ProtectedRoute>} />
           <Route path="/settings" element={<ProtectedRoute><RoleRoute allowedRoles={['Admin']}><PageWrapper><Settings /></PageWrapper></RoleRoute></ProtectedRoute>} />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </SentryRoutes>
-      </AnimatePresence>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </SentryRoutes>
     </Suspense>
   );
 };

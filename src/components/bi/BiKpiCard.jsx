@@ -54,20 +54,30 @@ const BiKpiCard = ({
   const deltaStyle = getDeltaStyle();
   const isInteractive = typeof onClick === 'function';
 
+  const toneGlowColor = accentColorMap[tone] || accentColorMap.neutral;
+
   const cardStyle = {
+    position: 'relative',
+    overflow: 'hidden',
     width: '100%',
     textAlign: 'left',
-    background: 'var(--bg-card)',
-    border: '1px solid var(--border)',
-    borderTop: `2px solid ${accentColorMap[tone] || accentColorMap.neutral}`,
-    borderRadius: '10px',
+    background: 'var(--glass-bg)',
+    backgroundImage:
+      tone && tone !== 'neutral'
+        ? `radial-gradient(circle at 92% 10%, color-mix(in srgb, ${toneGlowColor} 13%, transparent), transparent 56%)`
+        : undefined,
+    backdropFilter: 'var(--glass-blur)',
+    WebkitBackdropFilter: 'var(--glass-blur)',
+    border: '1px solid var(--glass-border)',
+    borderRadius: '18px',
+    boxShadow: 'var(--glass-shadow), var(--glass-highlight)',
     padding: '0.95rem 1.05rem',
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'space-between',
     gap: '0.55rem',
     cursor: isInteractive ? 'pointer' : 'default',
-    transition: 'border-color 0.15s ease, background-color 0.15s ease'
+    transition: 'border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease'
   };
 
   const innerContent = (

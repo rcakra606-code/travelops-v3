@@ -1,20 +1,22 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   UploadCloud, Plus, PieChart, List, BarChart3, Edit3, Compass, Briefcase, Network, Sparkles
 } from 'lucide-react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import BiPageHeader from '../components/bi/BiPageHeader';
-import TourWizard from '../components/tours/TourWizard';
-import TourAiImportModal from '../components/tours/TourAiImportModal';
-import DatabaseTable from '../components/tours/DatabaseTable';
-import TourSummary from '../components/tours/TourSummary';
-import TourReporting from '../components/tours/TourReporting';
-import CsvImportUtility from '../components/CsvImportUtility';
+import SkeletonLoader from '../components/SkeletonLoader';
+import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
 import { useTours } from '../context/TourContext';
 import { useToast } from '../context/ToastContext';
+import { useUrlParamState } from '../hooks/useUrlFilters';
 import { parseSpreadsheetAmount } from '../utils/tourHelpers';
+
+const TourWizard = lazy(() => import('../components/tours/TourWizard'));
+const TourAiImportModal = lazy(() => import('../components/tours/TourAiImportModal'));
+const DatabaseTable = lazy(() => import('../components/tours/DatabaseTable'));
+const TourSummary = lazy(() => import('../components/tours/TourSummary'));
+const TourReporting = lazy(() => import('../components/tours/TourReporting'));
+const CsvImportUtility = lazy(() => import('../components/CsvImportUtility'));
 
 const IMPORT_TEMPLATE_HEADERS = [
   'Tour Type',
@@ -40,16 +42,15 @@ const IMPORT_TEMPLATE_HEADERS = [
 
 const ToursManager = () => {
   const location = useLocation();
-  const { tours, bulkImportTours } = useTours();
+  const { tours, bulkImportTours, includeArchive, setIncludeArchive } = useTours();
   const { toast } = useToast();
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  const [activeTab, setActiveTab] = useState(() => {
-    if (location.state?.openNew) return 'wizard';
-    if (location.state?.openId) return location.state?.openTab || 'database';
-    if (location.state?.openTab) return location.state.openTab;
-    return 'summary';
-  });
+  const initialTabOverride = location.state?.openNew
+    ? 'wizard'
+    : location.state?.openId
+      ? location.state?.openTab || 'database'
+      : location.state?.openTab;
+  const [activeTab, setActiveTab] = useUrlParamState('tab', 'summary', initialTabOverride);
   const [editingTour, setEditingTour] = useState(null);
   const [duplicateSeed, setDuplicateSeed] = useState(null);
   const [aiDraftSeed, setAiDraftSeed] = useState(null);
@@ -87,11 +88,6 @@ const ToursManager = () => {
       setActiveTab(location.state?.openTab || 'database');
     }
   }
-
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
-  const closeSidebarOnMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   // Tab badge counts
   const tabStats = useMemo(() => {
@@ -417,25 +413,18 @@ const ToursManager = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={closeSidebarOnMobile}
-      />
-
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeSidebarOnMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             <BiPageHeader
               eyebrow="OPERATIONS & MANIFEST"
               title="Tours & Group Trips"
               subtitle="Manage group itineraries, traveler manifests, DP receipts, and settlement invoices in one place."
               actions={
                 <>
+                  <ArchiveToggleButton
+                    includeArchive={includeArchive}
+                    onToggle={() => setIncludeArchive((prev) => !prev)}
+                  />
                   <button
                     type="button"
                     onClick={() => setShowAiImportModal(true)}
@@ -471,10 +460,12 @@ const ToursManager = () => {
             />
 
             {showImport && (
-              <CsvImportUtility
-                onImport={handleImportData}
-                templateHeaders={IMPORT_TEMPLATE_HEADERS}
-              />
+              <Suspense fallback={<SkeletonLoader type="table" />}>
+                <CsvImportUtility
+                  onImport={handleImportData}
+                  templateHeaders={IMPORT_TEMPLATE_HEADERS}
+                />
+              </Suspense>
             )}
 
             <div role="tablist" aria-label="Tours Module Views" className="tabs-container">
@@ -593,17 +584,21 @@ const ToursManager = () => {
               </button>
             </div>
 
-            <div className="tab-content">{renderContent()}</div>
-          </div>
-        </div>
+            <div className="tab-content">
+              <Suspense fallback={<SkeletonLoader type="table" />}>{renderContent()}</Suspense>
+            </div>
       </div>
 
-      <TourAiImportModal
-        isOpen={showAiImportModal}
-        onClose={() => setShowAiImportModal(false)}
-        onApplyDraft={handleApplyAiDraft}
-      />
-    </div>
+      {showAiImportModal && (
+        <Suspense fallback={null}>
+          <TourAiImportModal
+            isOpen={showAiImportModal}
+            onClose={() => setShowAiImportModal(false)}
+            onApplyDraft={handleApplyAiDraft}
+          />
+        </Suspense>
+      )}
+    </>
   );
 };
 

@@ -23,6 +23,7 @@ import { useVirtualTable } from '../../hooks/useVirtualTable';
 import Pagination from '../Pagination';
 import ExportMenu from '../ExportMenu';
 import SlideOverDrawer from '../SlideOverDrawer';
+import ConfirmModal from '../ConfirmModal';
 import FloatingBulkBar from '../FloatingBulkBar';
 import SkeletonLoader from '../SkeletonLoader';
 import WhatsAppQuickMenu from '../WhatsAppQuickMenu';
@@ -44,6 +45,7 @@ const DatabaseTable = ({
   const { toast } = useToast();
   const isLight = theme === 'light';
 
+  const [confirmAction, setConfirmAction] = useState(null);
   const filterStorageKey = `travelops_tour_filters_${tourTypeFilter}`;
   const [scope, setScope] = useState(() => {
     if (initialOpenId) return 'all';
@@ -726,30 +728,42 @@ const DatabaseTable = ({
     setSelectedIds(newSet);
   };
 
-  const handleBulkStatusChange = async (newStatus) => {
-    if (window.confirm(`Change status of ${selectedIds.size} selected tour(s) to ${newStatus}?`)) {
-      const count = selectedIds.size;
-      for (const id of selectedIds) {
-        await updateTour(id, { status: newStatus, updatedBy: user?.name || 'System' });
+  const handleBulkStatusChange = (newStatus) => {
+    const idsSnapshot = Array.from(selectedIds);
+    if (idsSnapshot.length === 0) return;
+    setConfirmAction({
+      title: `Update ${idsSnapshot.length} Tour Status?`,
+      message: `Change status of ${idsSnapshot.length} selected tour(s) to ${newStatus}?`,
+      confirmText: `Set ${newStatus}`,
+      confirmVariant: newStatus === 'Cancel' ? 'danger' : 'primary',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        for (const id of idsSnapshot) {
+          await updateTour(id, { status: newStatus, updatedBy: user?.name || 'System' });
+        }
+        setSelectedIds(new Set());
+        toast.success(`Updated ${idsSnapshot.length} tour(s) to ${newStatus}.`);
       }
-      setSelectedIds(new Set());
-      toast.success(`Updated ${count} tour(s) to ${newStatus}.`);
-    }
+    });
   };
 
-  const handleBulkDelete = async () => {
-    if (
-      window.confirm(
-        `Permanently delete ${selectedIds.size} selected tour booking(s)? This cannot be undone.`
-      )
-    ) {
-      const count = selectedIds.size;
-      for (const id of selectedIds) {
-        await deleteTour(id);
+  const handleBulkDelete = () => {
+    const idsSnapshot = Array.from(selectedIds);
+    if (idsSnapshot.length === 0) return;
+    setConfirmAction({
+      title: `Delete ${idsSnapshot.length} Tour Booking(s)?`,
+      message: `Permanently delete ${idsSnapshot.length} selected tour booking(s)? This cannot be undone.`,
+      confirmText: 'Delete All Selected',
+      confirmVariant: 'danger',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        for (const id of idsSnapshot) {
+          await deleteTour(id);
+        }
+        setSelectedIds(new Set());
+        toast.success(`Deleted ${idsSnapshot.length} tour booking(s).`);
       }
-      setSelectedIds(new Set());
-      toast.success(`Deleted ${count} tour booking(s).`);
-    }
+    });
   };
 
   const emeraldText = isLight ? '#047857' : '#34d399';
@@ -1782,11 +1796,18 @@ const DatabaseTable = ({
                             <button
                               type="button"
                               className="icon-action-btn delete"
-                              onClick={async () => {
-                                if (window.confirm('Delete this tour booking permanently?')) {
-                                  await deleteTour(tour.id);
-                                  toast.success('Tour booking deleted.');
-                                }
+                              onClick={() => {
+                                setConfirmAction({
+                                  title: 'Delete Tour Booking?',
+                                  message: `Delete tour booking "${tour.tourCode || tour.bookingCode || tour.country || 'record'}" permanently? This cannot be undone.`,
+                                  confirmText: 'Delete Booking',
+                                  confirmVariant: 'danger',
+                                  onConfirm: async () => {
+                                    setConfirmAction(null);
+                                    await deleteTour(tour.id);
+                                    toast.success('Tour booking deleted.');
+                                  }
+                                });
                               }}
                               title="Delete Record"
                             >
@@ -2887,6 +2908,17 @@ const DatabaseTable = ({
           onClose={() => setSettlementTour(null)}
         />
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmText={confirmAction?.confirmText || 'Confirm'}
+        cancelText="Cancel"
+        confirmVariant={confirmAction?.confirmVariant || 'danger'}
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 };

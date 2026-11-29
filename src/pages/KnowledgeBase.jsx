@@ -1,6 +1,4 @@
 import { useState, useMemo, useCallback } from 'react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import ExportMenu from '../components/ExportMenu';
 import Pagination from '../components/Pagination';
 import { useKnowledge } from '../context/KnowledgeContext';
@@ -23,7 +21,6 @@ import {
 const PAGE_SIZE = 12;
 
 const KnowledgeBase = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('routes');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('All');
@@ -62,11 +59,6 @@ const KnowledgeBase = () => {
 
   const isLight = theme === 'light';
   const neonBlue = isLight ? '#0284c7' : '#00d4ff';
-
-  const toggleSidebar = () => setIsSidebarOpen((v) => !v);
-  const closeSidebarOnMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   // Every filter change resets pagination back to page 1
   const withReset = (setter) => (val) => {
@@ -457,15 +449,8 @@ const KnowledgeBase = () => {
   const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.1rem' };
 
   return (
-    <div className="app-container fade-in">
-      <div className={`overlay ${isSidebarOpen ? '' : 'hidden'}`} onClick={closeSidebarOnMobile} />
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeSidebarOnMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Header */}
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -759,8 +744,6 @@ const KnowledgeBase = () => {
                 )}
               </>
             )}
-          </div>
-        </div>
       </div>
 
       {/* Modals & drawer */}
@@ -838,7 +821,7 @@ const KnowledgeBase = () => {
       {showAi && <AiDossierModal onClose={() => setShowAi(false)} generateWithAi={generateWithAi} onSave={handleSaveAi} toast={toast} />}
 
       {showPdf && <PdfImportModal onClose={() => setShowPdf(false)} parsePdfItinerary={parsePdfItinerary} saveExtractedKnowledge={saveExtractedKnowledge} toast={toast} />}
-    </div>
+    </>
   );
 };
 

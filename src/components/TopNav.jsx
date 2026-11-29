@@ -11,9 +11,11 @@ import {
   LogOut, Menu, Moon, Sun, Bell, AlertCircle, Info, Search,
   ChevronDown, CheckCircle2, Plus, Clock, ChevronRight,
   Plane, Building, FileText, User, Globe, ExternalLink, Keyboard,
-  Anchor, Phone, DollarSign, Stamp, Check, ClipboardList
+  Anchor, Phone, DollarSign, Stamp, Check, ClipboardList, Rows3
 } from 'lucide-react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useLayout } from './AppLayout';
+import { useTableDensity } from '../hooks/useTableDensity';
 
 const daysUntil = (dateStr) => {
   if (!dateStr) return null;
@@ -25,9 +27,12 @@ const daysUntil = (dateStr) => {
   return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
 };
 
-const TopNav = ({ toggleSidebar }) => {
+const TopNav = ({ toggleSidebar: propToggleSidebar }) => {
+  const layout = useLayout();
+  const toggleSidebar = propToggleSidebar || layout?.toggleSidebar;
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { isCompact: isCompactTable, toggleDensity } = useTableDensity();
   const { tours } = useTours();
   const { documents } = useDocuments();
   const { hotels } = useHotels();
@@ -132,9 +137,11 @@ const TopNav = ({ toggleSidebar }) => {
     if (p === '/calendar') return [{ section: 'Workspace', page: 'Kalender Perjalanan' }];
     if (p === '/tours') return [{ section: 'Layanan Tamu', page: 'Tour & Perjalanan' }];
     if (p === '/tour-registration-form') return [{ section: 'Layanan Tamu', page: 'Form Pendaftaran Tour' }];
+    if (p === '/flight-booking-form') return [{ section: 'Layanan Tamu', page: 'Form Pemesanan Tiket' }];
     if (p === '/knowledge') return [{ section: 'Referensi', page: 'Panduan & Knowledge Base' }];
     if (p === '/hotel') return [{ section: 'Layanan Tamu', page: 'Reservasi Hotel' }];
     if (p === '/cruise') return [{ section: 'Layanan Tamu', page: 'Pelayaran Cruise' }];
+    if (p === '/cruise-guide') return [{ section: 'Referensi', page: 'Panduan Penjualan Cruise' }];
     if (p === '/documents') return [{ section: 'Layanan Tamu', page: 'Visa & Dokumen' }];
     if (p === '/telecom') return [{ section: 'Layanan Tamu', page: 'SIM, eSIM & WiFi' }];
     if (p === '/sales') return [{ section: 'Laporan & Tim', page: 'Penjualan & Target' }];
@@ -339,8 +346,8 @@ const TopNav = ({ toggleSidebar }) => {
             cursor: 'pointer',
             padding: '0.4rem',
             borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'center'
+            alignItems: 'center',
+            justifyContent: 'center'
           }}
         >
           <Menu size={20} />
@@ -504,7 +511,7 @@ const TopNav = ({ toggleSidebar }) => {
 
           {showQuickCreate && (
             <div
-              className="card fade-in"
+              className="card glass fade-in"
               style={{
                 position: 'absolute',
                 top: '100%',
@@ -537,6 +544,7 @@ const TopNav = ({ toggleSidebar }) => {
               {[
                 { label: 'Booking Tour Baru', icon: <Plane size={14} />, path: '/tours' },
                 { label: 'Form Pendaftaran Tour (PDF)', icon: <ClipboardList size={14} />, path: '/tour-registration-form' },
+                { label: 'Form Pemesanan Tiket (AI)', icon: <Plane size={14} />, path: '/flight-booking-form' },
                 { label: 'Visa & Dokumen', icon: <FileText size={14} />, path: '/documents' },
                 { label: 'Reservasi Hotel', icon: <Building size={14} />, path: '/hotel' },
                 { label: 'Pelayaran Cruise', icon: <Anchor size={14} />, path: '/cruise' },
@@ -1041,9 +1049,12 @@ const TopNav = ({ toggleSidebar }) => {
                     fontSize: '0.85rem',
                     fontWeight: '700',
                     color: 'var(--text-main)',
-                    whiteSpace: 'nowrap',
+                    lineHeight: 1.3,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
                     overflow: 'hidden',
-                    textOverflow: 'ellipsis'
+                    wordBreak: 'break-word'
                   }}
                 >
                   {user?.name || user?.email || 'Staf'}
@@ -1166,6 +1177,49 @@ const TopNav = ({ toggleSidebar }) => {
                   <kbd className="kbd-badge" style={{ fontSize: '0.625rem', padding: '0.06rem 0.32rem' }}>
                     Ctrl K
                   </kbd>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={toggleDensity}
+                  style={{
+                    width: '100%',
+                    border: 'none',
+                    background: 'transparent',
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    fontSize: '0.825rem',
+                    color: 'var(--text-main)',
+                    transition: 'background 0.15s'
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.background = hoverBg;
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.background = 'transparent';
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <Rows3 size={15} color="var(--primary)" />
+                    <span>Kepadatan Tabel</span>
+                  </div>
+                  <span
+                    className="badge"
+                    style={{
+                      fontSize: '0.64rem',
+                      padding: '0.08rem 0.42rem',
+                      background: isCompactTable ? 'var(--primary-soft)' : 'rgba(148,163,184,0.14)',
+                      color: isCompactTable ? 'var(--primary)' : 'var(--text-muted)'
+                    }}
+                  >
+                    {isCompactTable ? 'Ringkas' : 'Nyaman'}
+                  </span>
                 </button>
               </div>
 

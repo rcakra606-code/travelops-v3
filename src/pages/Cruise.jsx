@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import SlideOverDrawer from '../components/SlideOverDrawer';
 import FloatingBulkBar from '../components/FloatingBulkBar';
 import SkeletonLoader from '../components/SkeletonLoader';
 import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import DraftBanner from '../components/DraftBanner';
 import ConfirmModal from '../components/ConfirmModal';
+import AiParserModal from '../components/shared/AiParserModal';
+import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
+import { buildCruiseDraftsFromAi } from '../utils/cruiseAiParser';
 import { useFormDraft } from '../hooks/useFormDraft';
 import CsvImportUtility from '../components/CsvImportUtility';
 import Pagination from '../components/Pagination';
@@ -21,6 +22,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useDataTable } from '../hooks/useDataTable';
+import { useVirtualTable } from '../hooks/useVirtualTable';
+import { useUrlParamState } from '../hooks/useUrlFilters';
 import {
   Plus,
   Edit2,
@@ -253,7 +256,9 @@ const Cruise = () => {
     deleteCruise,
     bulkUpdateCruiseStatus,
     bulkDeleteCruises,
-    bulkImportCruises
+    bulkImportCruises,
+    includeArchive,
+    setIncludeArchive
   } = useCruises();
   const { users } = useUsers();
   const { user } = useAuth();
@@ -291,15 +296,15 @@ const Cruise = () => {
   const canEditRecord = (recordStaff) =>
     isAdmin || isManager || (isStaff && recordStaff === currentUserName);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  const [activeTab, setActiveTab] = useState(() =>
-    location.state?.openTab === 'database' || location.state?.openId ? 'database' : 'dashboard'
-  );
+  const cruiseTabOverride =
+    location.state?.openTab === 'database' || location.state?.openId ? 'database' : undefined;
+  const [activeTab, setActiveTab] = useUrlParamState('tab', 'dashboard', cruiseTabOverride);
   const [showImport, setShowImport] = useState(false);
-  const [selectedYear, setSelectedYear] = useState('All');
+  const [showAiParserModal, setShowAiParserModal] = useState(false);
+  const [selectedYear, setSelectedYear] = useUrlParamState('year', 'All');
 
   // Table scope & bulk selection
-  const [tableScope, setTableScope] = useState('all'); // 'all' | 'active' | 'soon' | 'payment_due' | 'missing_ref' | 'mine' | 'past' | 'cancelled'
+  const [tableScope, setTableScope] = useUrlParamState('scope', 'all'); // 'all' | 'active' | 'soon' | 'payment_due' | 'missing_ref' | 'mine' | 'past' | 'cancelled'
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Modal & Drawer state
@@ -308,6 +313,7 @@ const Cruise = () => {
   const [isDuplicateMode, setIsDuplicateMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [previewCruiseId, setPreviewCruiseId] = useState(() => location.state?.openId || null);
   const [participantInput, setParticipantInput] = useState('');
 
@@ -381,11 +387,6 @@ const Cruise = () => {
     () => cruises.find((c) => c.id === previewCruiseId) || null,
     [cruises, previewCruiseId]
   );
-
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   const handleOpenModal = (cruise = null) => {
     setIsDuplicateMode(false);
@@ -599,22 +600,23 @@ const Cruise = () => {
     }
   };
 
-  const handleDelete = async (cruise) => {
-    if (
-      !window.confirm(
-        `Delete cruise booking for "${cruise.picName}" on ${cruise.shipName || cruise.cruiseBrand}?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await deleteCruise(cruise.id);
-      if (previewCruiseId === cruise.id) setPreviewCruiseId(null);
-      setSelectedIds((prev) => prev.filter((item) => item !== cruise.id));
-      toast.success(`Deleted booking for "${cruise.picName}".`);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete cruise booking.');
-    }
+  const handleDelete = (cruise) => {
+    setConfirmAction({
+      title: 'Delete Cruise Booking?',
+      message: `Delete cruise booking for "${cruise.picName}" on ${cruise.shipName || cruise.cruiseBrand}? This cannot be undone.`,
+      confirmText: 'Delete Booking',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        try {
+          await deleteCruise(cruise.id);
+          if (previewCruiseId === cruise.id) setPreviewCruiseId(null);
+          setSelectedIds((prev) => prev.filter((item) => item !== cruise.id));
+          toast.success(`Deleted booking for "${cruise.picName}".`);
+        } catch (err) {
+          toast.error(err?.message || 'Failed to delete cruise booking.');
+        }
+      }
+    });
   };
 
   const handleBulkStatus = async (targetStatus) => {
@@ -632,21 +634,27 @@ const Cruise = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (!canDelete || selectedIds.length === 0) return;
-    if (!window.confirm(`Permanently delete ${selectedIds.length} selected cruise booking(s)?`)) {
-      return;
-    }
-    try {
-      await bulkDeleteCruises(selectedIds);
-      if (previewCruiseId && selectedIds.includes(previewCruiseId)) {
-        setPreviewCruiseId(null);
+    setConfirmAction({
+      title: `Delete ${selectedIds.length} Cruise Booking(s)?`,
+      message: `Permanently delete ${selectedIds.length} selected cruise booking(s)? This cannot be undone.`,
+      confirmText: 'Delete All Selected',
+      onConfirm: async () => {
+        const idsToDelete = [...selectedIds];
+        setConfirmAction(null);
+        try {
+          await bulkDeleteCruises(idsToDelete);
+          if (previewCruiseId && idsToDelete.includes(previewCruiseId)) {
+            setPreviewCruiseId(null);
+          }
+          toast.success(`Deleted ${idsToDelete.length} cruise booking(s).`);
+          setSelectedIds([]);
+        } catch (err) {
+          toast.error(err?.message || 'Bulk delete failed.');
+        }
       }
-      toast.success(`Deleted ${selectedIds.length} cruise booking(s).`);
-      setSelectedIds([]);
-    } catch (err) {
-      toast.error(err?.message || 'Bulk delete failed.');
-    }
+    });
   };
 
   const handleCsvImport = async (rows) => {
@@ -784,6 +792,8 @@ const Cruise = () => {
     });
   }, [enrichedCruises, tableScope, currentUserName]);
 
+  const [tablePageSize, setTablePageSize] = useState(15);
+
   const {
     sortConfig,
     filters,
@@ -797,7 +807,24 @@ const Cruise = () => {
     setCurrentPage,
     totalItems,
     itemsPerPage
-  } = useDataTable(scopedCruises, { key: 'sailingStart', direction: 'desc' }, 10);
+  } = useDataTable(scopedCruises, { key: 'sailingStart', direction: 'desc' }, tablePageSize);
+
+  const {
+    scrollRef: tableScrollRef,
+    isVirtualized,
+    virtualItems,
+    paddingTop,
+    paddingBottom
+  } = useVirtualTable({
+    count: paginatedData.length,
+    estimateSize: 64,
+    overscan: 8,
+    threshold: 40
+  });
+
+  const visibleCruises = isVirtualized
+    ? virtualItems.map((vi) => paginatedData[vi.index]).filter(Boolean)
+    : paginatedData;
 
   const exportableTableData = useMemo(() => {
     let list = [...scopedCruises];
@@ -1044,19 +1071,8 @@ const Cruise = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={closeMobile}
-      />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Page Header */}
             <BiPageHeader
               eyebrow="VOYAGE & CABIN OPERATIONS"
@@ -1064,6 +1080,21 @@ const Cruise = () => {
               subtitle="Manage cruise lines, cabin categories, passenger manifests, final payment deadlines, and digital Voyage Passes."
               actions={
                 <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowAiParserModal(true)}
+                    style={{
+                      borderColor: 'var(--border-glow)',
+                      background: 'var(--primary-soft)',
+                      color: 'var(--primary)',
+                      fontSize: '0.82rem',
+                      padding: '0.5rem 0.9rem'
+                    }}
+                  >
+                    <Sparkles size={15} /> AI Auto-Fill (Konfirmasi)
+                  </button>
+
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -1205,6 +1236,12 @@ const Cruise = () => {
                     })}
                   </div>
                 )}
+
+                <ArchiveToggleButton
+                  compact
+                  includeArchive={includeArchive}
+                  onToggle={() => setIncludeArchive((prev) => !prev)}
+                />
 
                 <ExportMenu
                   data={activeTab === 'database' ? exportableTableData : enrichedCruises}
@@ -2243,7 +2280,11 @@ const Cruise = () => {
                   <SkeletonLoader type="table" />
                 ) : (
                 <div className="card" style={{ padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: '14px', border: '1px solid var(--border)', boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.25)' }}>
-                  <div className="table-sticky-wrapper desktop-table-view">
+                  <div
+                    ref={tableScrollRef}
+                    className="table-sticky-wrapper desktop-table-view"
+                    style={isVirtualized ? { maxHeight: '640px', overflowY: 'auto' } : undefined}
+                  >
                     <table className="data-table" style={{ width: '100%', minWidth: '1100px' }}>
                       <thead
                         style={{
@@ -2338,7 +2379,12 @@ const Cruise = () => {
                       </thead>
 
                       <tbody>
-                        {paginatedData.map((crs) => {
+                        {isVirtualized && paddingTop > 0 && (
+                          <tr>
+                            <td colSpan="8" style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+                        {visibleCruises.map((crs) => {
                           const statusMeta = getStatusMeta(crs.status, isLight);
                           const isSelected = selectedIds.includes(crs.id);
                           const isCancelled = isCancelledCruise(crs.status);
@@ -2671,6 +2717,12 @@ const Cruise = () => {
                           );
                         })}
 
+                        {isVirtualized && paddingBottom > 0 && (
+                          <tr>
+                            <td colSpan="8" style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+
                         {cruises.length === 0 && (
                           <tr>
                             <td colSpan="8" style={{ textAlign: 'center', padding: '2.75rem 1.5rem', color: 'var(--text-muted)' }}>
@@ -2793,6 +2845,10 @@ const Cruise = () => {
                     onPageChange={setCurrentPage}
                     totalItems={totalItems}
                     itemsPerPage={itemsPerPage}
+                    onItemsPerPageChange={(nextSize) => {
+                      setTablePageSize(nextSize);
+                      setCurrentPage(1);
+                    }}
                   />
 
                   <FloatingBulkBar
@@ -2845,8 +2901,6 @@ const Cruise = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* ADD / EDIT / DUPLICATE CABIN MODAL */}
@@ -3934,7 +3988,66 @@ const Cruise = () => {
         onConfirm={handleCloseModal}
         onCancel={() => setShowConfirmClose(false)}
       />
-    </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmText={confirmAction?.confirmText || 'Delete'}
+        cancelText="Cancel"
+        confirmVariant="danger"
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <AiParserModal
+        isOpen={showAiParserModal}
+        onClose={() => setShowAiParserModal(false)}
+        title="AI Auto-Fill Pelayaran Cruise"
+        subtitle="Unggah PDF/foto booking confirmation (Royal Caribbean, Genting Dream, Princess, dll) atau tempel email konfirmasi."
+        endpoint="/api/cruises/parse-confirmation"
+        staffList={activeStaff}
+        placeholderText="Contoh: Ship: Genting Dream | Sailing: 10 Jan 2027 - 13 Jan 2027 | Ref: RWC-88219 | Guests: Hendra Wijaya, Maya Sari..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildCruiseDraftsFromAi(rawAi, {
+            activeStaff,
+            defaultStaffName,
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {item.cruiseBrand} • {item.shipName || '-'}
+            </div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              PIC: {item.picName || '-'} ({item.paxCount} pax) • Route: {item.route || '-'}
+            </div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--primary)', fontWeight: '600' }}>
+              Sail: {item.sailingStart || '?'} s/d {item.sailingEnd || '?'}
+              {item.reservationCode ? ` • Ref: ${item.reservationCode}` : ''}
+              {item.finalPaymentDate ? ` • Final Pay: ${item.finalPaymentDate}` : ''}
+            </div>
+          </div>
+        )}
+        onApplySingle={(draft) => {
+          setEditingCruise(null);
+          setIsDuplicateMode(false);
+          setParticipantInput('');
+          setFormData({ ...buildEmptyForm(''), ...draft });
+          setIsModalOpen(true);
+          toast.success('Draft konfirmasi cruise dimasukkan ke formulir.');
+        }}
+        onApplyBatch={async (items) => {
+          const count = await bulkImportCruises(items, defaultStaffName);
+          if (count > 0) {
+            toast.success(`Berhasil mengimpor ${count} booking cruise dengan AI!`);
+            setActiveTab('database');
+          }
+        }}
+        batchLabel="Simpan Semua Cruise"
+      />
+    </>
   );
 };
 

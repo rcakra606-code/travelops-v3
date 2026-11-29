@@ -1,6 +1,7 @@
 import './mobile.css';
 import { useState, useEffect } from 'react';
 import { BrowserRouter as Router } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/queryClient';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -29,6 +30,10 @@ import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import NetworkStatusBanner from './components/NetworkStatusBanner';
 import { ToastProvider } from './context/ToastContext';
 import ToastNotification from './components/ToastNotification';
+import { applyDensityToDom, readStoredDensity, useTableDensity } from './hooks/useTableDensity';
+import { hydrateOfflineCache, persistOfflineCache, clearOfflineCache } from './lib/idbCache';
+
+applyDensityToDom(readStoredDensity());
 
 // Utility helper to compose multiple React context providers cleanly into a thoroughly stacked pipeline
 const composeProviders = (...providers) => {
@@ -70,7 +75,25 @@ const AuthenticatedWorkspace = ({ showShortcuts, setShowShortcuts }) => {
   useEffect(() => {
     if (!loading && !user) {
       queryClient.clear();
+      void clearOfflineCache();
+      return undefined;
     }
+    if (!user?.id) return undefined;
+
+    let persistTimer = null;
+    void hydrateOfflineCache(user.id, queryClient);
+
+    const unsubscribe = queryClient.getQueryCache().subscribe(() => {
+      if (persistTimer) clearTimeout(persistTimer);
+      persistTimer = setTimeout(() => {
+        void persistOfflineCache(user.id, queryClient);
+      }, 1500);
+    });
+
+    return () => {
+      if (persistTimer) clearTimeout(persistTimer);
+      unsubscribe();
+    };
   }, [loading, user]);
 
   if (loading) {
@@ -133,10 +156,27 @@ const AuthenticatedWorkspace = ({ showShortcuts, setShowShortcuts }) => {
 
 function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const { toggleDensity } = useTableDensity();
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Don't trigger if user is actively typing in an input or textarea
+      // Quick-submit active <form> anywhere in the app with Ctrl+Enter / Cmd+Enter
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        const activeEl = document.activeElement;
+        const form = activeEl?.closest?.('form');
+        if (form && !form.hasAttribute('data-no-ctrl-enter') && !activeEl?.hasAttribute?.('data-no-ctrl-enter')) {
+          e.preventDefault();
+          const submitBtn = form.querySelector('button[type="submit"]:not(:disabled)');
+          if (submitBtn) {
+            form.requestSubmit(submitBtn);
+          } else {
+            form.requestSubmit();
+          }
+          return;
+        }
+      }
+
+      // Don't trigger navigation hotkeys if user is actively typing in an input or textarea
       const tag = e.target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) {
         return;
@@ -149,6 +189,10 @@ function App() {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('open-quick-create'));
       }
+      if (e.altKey && (e.key === 'd' || e.key === 'D')) {
+        e.preventDefault();
+        toggleDensity();
+      }
     };
 
     const handleCustomOpen = () => setShowShortcuts(true);
@@ -159,23 +203,25 @@ function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('open-keyboard-shortcuts', handleCustomOpen);
     };
-  }, []);
+  }, [toggleDensity]);
 
   return (
     <GlobalErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <BaseProviders>
-          <Router>
-            <AutoLogout>
-              <ForcePasswordChange />
-              <AuthenticatedWorkspace
-                showShortcuts={showShortcuts}
-                setShowShortcuts={setShowShortcuts}
-              />
-            </AutoLogout>
-          </Router>
-        </BaseProviders>
-      </QueryClientProvider>
+      <MotionConfig reducedMotion="user">
+        <QueryClientProvider client={queryClient}>
+          <BaseProviders>
+            <Router>
+              <AutoLogout>
+                <ForcePasswordChange />
+                <AuthenticatedWorkspace
+                  showShortcuts={showShortcuts}
+                  setShowShortcuts={setShowShortcuts}
+                />
+              </AutoLogout>
+            </Router>
+          </BaseProviders>
+        </QueryClientProvider>
+      </MotionConfig>
     </GlobalErrorBoundary>
   );
 }

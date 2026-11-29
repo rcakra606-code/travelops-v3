@@ -14,8 +14,6 @@ import { useKnowledge } from '../context/KnowledgeContext';
 import { useUsers } from '../context/UserContext';
 import { useCorporate } from '../context/CorporateContext';
 import { supabase } from '../supabaseClient';
-import TopNav from '../components/TopNav';
-import Sidebar from '../components/Sidebar';
 import ExportMenu from '../components/ExportMenu';
 import Pagination from '../components/Pagination';
 import BiPageHeader from '../components/bi/BiPageHeader';
@@ -58,7 +56,6 @@ const Settings = () => {
   const isLight = theme === 'light';
   const neonBlue = isLight ? '#0284c7' : '#38bdf8';
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('database');
 
   // Form State
@@ -144,10 +141,6 @@ const Settings = () => {
   const [reminderScanStatus, setReminderScanStatus] = useState('idle'); // 'idle' | 'running' | 'completed' | 'error'
   const [reminderScanReport, setReminderScanReport] = useState(null);
   const [customReminderEmail, setCustomReminderEmail] = useState('');
-
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   // ---------------------------------------------------------------------------
   // Database Ping & Latency Tester
@@ -900,14 +893,8 @@ const Settings = () => {
   );
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Page Header */}
             <BiPageHeader
               eyebrow="SYSTEM ADMINISTRATION"
@@ -1959,8 +1946,6 @@ const Settings = () => {
                 </SettingsSection>
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* Confirmation Modal for Destructive Actions */}
@@ -1985,7 +1970,7 @@ const Settings = () => {
         neonBlue={neonBlue}
         toast={toast}
       />
-    </div>
+    </>
   );
 };
 

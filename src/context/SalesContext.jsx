@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback } from 'react';
+import { createContext, useContext, useCallback, useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
@@ -115,13 +115,20 @@ const loadSalesFromDb = async () => {
 export const SalesProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [activated, setActivated] = useState(false);
 
-  const { data, isLoading: loading } = useQuery({
+  const activate = useCallback(() => {
+    setActivated(true);
+  }, []);
+
+  const { data, isLoading } = useQuery({
     queryKey: QUERY_KEYS.sales,
     queryFn: loadSalesFromDb,
-    enabled: Boolean(user),
+    enabled: Boolean(user && activated),
     staleTime: 2 * 60 * 1000
   });
+
+  const loading = isLoading || (Boolean(user) && !activated);
 
   const sales = data?.mappedSales || [];
   const lastUpdatedMeta = data?.lastUpdatedMeta || null;
@@ -514,7 +521,8 @@ export const SalesProvider = ({ children }) => {
         bulkDeleteSales,
         clonePeriodTargets,
         bulkImportSales,
-        recordSalesLastUpdate
+        recordSalesLastUpdate,
+        activate
       }}
     >
       {children}
@@ -523,4 +531,11 @@ export const SalesProvider = ({ children }) => {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useSales = () => useContext(SalesContext);
+export const useSales = () => {
+  const ctx = useContext(SalesContext);
+  const activate = ctx?.activate;
+  useEffect(() => {
+    activate?.();
+  }, [activate]);
+  return ctx;
+};

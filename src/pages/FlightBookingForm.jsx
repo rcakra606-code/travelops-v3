@@ -25,9 +25,8 @@ import {
   ClipboardPaste,
   Info
 } from 'lucide-react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import FlightBookingPreview from '../components/flights/FlightBookingPreview';
+import ConfirmModal from '../components/ConfirmModal';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -120,11 +119,11 @@ const FlightBookingForm = () => {
   const defaultStaffName =
     user && (user.role || '').toLowerCase() !== 'admin' ? user.name || '' : '';
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [previewMode, setPreviewMode] = useState('whatsapp'); // 'whatsapp' | 'document' | 'both'
   const [copiedWa, setCopiedWa] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   // AI Parser Module state (Screenshot / PDF / Pure Text)
   const [rawTextInput, setRawTextInput] = useState('');
@@ -493,8 +492,11 @@ const FlightBookingForm = () => {
   };
 
   const handleResetForm = () => {
-    const confirmed = window.confirm('Reset seluruh isian form pemesanan tiket untuk customer baru?');
-    if (!confirmed) return;
+    setShowResetConfirm(true);
+  };
+
+  const performResetForm = () => {
+    setShowResetConfirm(false);
     setForm(createInitialForm(form.staffName || defaultStaffName));
     setRawTextInput('');
     setAttachedFile(null);
@@ -508,8 +510,11 @@ const FlightBookingForm = () => {
   };
 
   const sectionCardStyle = {
-    background: 'var(--bg-card)',
-    border: '1px solid var(--border)',
+    background: 'var(--glass-bg, var(--bg-card))',
+    backdropFilter: 'var(--glass-blur)',
+    WebkitBackdropFilter: 'var(--glass-blur)',
+    border: '1px solid var(--glass-border, var(--border))',
+    boxShadow: 'var(--glass-highlight), var(--glass-shadow)',
     borderRadius: '14px',
     padding: '1.15rem 1.25rem'
   };
@@ -545,7 +550,8 @@ const FlightBookingForm = () => {
   };
 
   return (
-    <div className="app-container">
+    <>
+      <div className="page-container fade-in" style={{ maxWidth: '1760px', margin: '0 auto' }}>
       <style>{`
         @media print {
           @page { size: A4 portrait; margin: 0; }
@@ -556,26 +562,6 @@ const FlightBookingForm = () => {
           .flight-booking-sheet { box-shadow: none !important; max-width: none !important; width: 210mm !important; }
         }
       `}</style>
-
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={() => {
-          if (window.innerWidth <= 768) setIsSidebarOpen(false);
-        }}
-      />
-
-      <Sidebar
-        isOpen={isSidebarOpen}
-        closeMobile={() => {
-          if (window.innerWidth <= 768) setIsSidebarOpen(false);
-        }}
-      />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={() => setIsSidebarOpen((prev) => !prev)} />
-
-        <div className="content-area">
-          <div className="page-container" style={{ maxWidth: '1760px', margin: '0 auto' }}>
             {/* PAGE HEADER */}
             <div
               className="no-print-area"
@@ -1683,10 +1669,19 @@ const FlightBookingForm = () => {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
       </div>
-    </div>
+
+      <ConfirmModal
+        isOpen={showResetConfirm}
+        title="Reset Form Pemesanan Tiket?"
+        message="Reset seluruh isian form pemesanan tiket untuk customer baru?"
+        confirmText="Ya, Reset Form"
+        cancelText="Batal"
+        confirmVariant="warning"
+        onConfirm={performResetForm}
+        onCancel={() => setShowResetConfirm(false)}
+      />
+    </>
   );
 };
 

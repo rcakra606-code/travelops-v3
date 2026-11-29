@@ -1,6 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
+import { useState, useMemo, useCallback } from 'react';
 import ExportMenu from '../components/ExportMenu';
 import BiPageHeader from '../components/bi/BiPageHeader';
 import BiKpiCard from '../components/bi/BiKpiCard';
@@ -71,18 +69,6 @@ const StaffPerformance = () => {
   const { sales } = useSales();
   const { productivityData } = useProductivity();
   const { overtimes } = useOvertimes();
-
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() => window.innerWidth > 768);
-  const toggleSidebar = useCallback(() => setIsSidebarOpen((prev) => !prev), []);
-  const closeMobile = useCallback(() => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  }, []);
-
-  useEffect(() => {
-    const onResize = () => setIsSidebarOpen(window.innerWidth > 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   const isStaffRole = user?.role === 'Staff';
 
@@ -299,15 +285,8 @@ const StaffPerformance = () => {
   ];
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-      <div className={`overlay ${isSidebarOpen ? '' : 'hidden'}`} onClick={closeMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <main className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             <BiPageHeader
               eyebrow="360° Consultant Appraisal & Workload Intelligence"
               title="Performa Konsultan"
@@ -733,8 +712,6 @@ const StaffPerformance = () => {
                 />
               )}
             </div>
-          </div>
-        </main>
       </div>
 
       <StaffInspectorDrawer
@@ -751,7 +728,7 @@ const StaffPerformance = () => {
           setDrawerState((prev) => ({ ...prev, isOpen: false }));
         }}
       />
-    </div>
+    </>
   );
 };
 

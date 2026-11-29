@@ -207,7 +207,10 @@ export const AuthProvider = ({ children }) => {
   };
 
   const forceLogoutAll = async () => {
-    alert("Force logout will be managed via Supabase Admin Dashboard in V4.1");
+    return {
+      success: false,
+      message: 'Force logout will be managed via Supabase Admin Dashboard in V4.1'
+    };
   };
 
   return (

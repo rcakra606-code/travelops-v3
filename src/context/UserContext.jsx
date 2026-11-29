@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useMemo } from 'react';
+import { createContext, useContext, useCallback, useMemo, useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { logSystemAction } from '../utils/logger';
@@ -8,7 +8,14 @@ import { useAuth } from './AuthContext';
 const UserContext = createContext();
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useUsers = () => useContext(UserContext);
+export const useUsers = () => {
+  const ctx = useContext(UserContext);
+  const activate = ctx?.activate;
+  useEffect(() => {
+    activate?.();
+  }, [activate]);
+  return ctx;
+};
 
 const loadUsersFromDb = async () => {
   const { data, error } = await supabase
@@ -33,13 +40,20 @@ const loadUsersFromDb = async () => {
 export const UserProvider = ({ children }) => {
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
+  const [activated, setActivated] = useState(false);
 
-  const { data: users = [], isLoading: loading } = useQuery({
+  const activate = useCallback(() => {
+    setActivated(true);
+  }, []);
+
+  const { data: users = [], isLoading } = useQuery({
     queryKey: QUERY_KEYS.users,
     queryFn: loadUsersFromDb,
-    enabled: Boolean(currentUser),
+    enabled: Boolean(currentUser && activated),
     staleTime: 5 * 60 * 1000
   });
+
+  const loading = isLoading || (Boolean(currentUser) && !activated);
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -194,7 +208,8 @@ export const UserProvider = ({ children }) => {
       updateUser, 
       deleteUser, 
       fetchUsers, 
-      loading 
+      loading,
+      activate
     }}>
       {children}
     </UserContext.Provider>

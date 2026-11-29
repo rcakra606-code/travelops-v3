@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import SlideOverDrawer from '../components/SlideOverDrawer';
+import ConfirmModal from '../components/ConfirmModal';
+import AiParserModal from '../components/shared/AiParserModal';
+import { buildSalesDraftsFromAi } from '../utils/salesAiParser';
 import SkeletonLoader from '../components/SkeletonLoader';
 import EmptyState from '../components/EmptyState';
 import CsvImportUtility from '../components/CsvImportUtility';
@@ -56,7 +57,8 @@ import {
   RotateCcw,
   UserCheck,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Sparkles
 } from 'lucide-react';
 
 const SALES_TARGET_PRESETS = [
@@ -231,9 +233,9 @@ const SalesInput = () => {
   );
 
   const initialMonth = getCurrentMonthString();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'database'
   const [showImport, setShowImport] = useState(false);
+  const [showAiParserModal, setShowAiParserModal] = useState(false);
 
   // Flexible Time Horizon State
   const [horizonMode, setHorizonMode] = useState('month'); // 'month' | 'quarter' | 'year' | 'all'
@@ -268,17 +270,13 @@ const SalesInput = () => {
 
   // SlideOverDrawer Consultant Scorecard State
   const [inspectStaffName, setInspectStaffName] = useState(null);
+  const [confirmAction, setConfirmAction] = useState(null);
 
   // Admin Last-Update Stamp Editor State
   const [showStampEditor, setShowStampEditor] = useState(false);
   const [stampDateTime, setStampDateTime] = useState(() => toDatetimeLocalInput());
   const [stampNote, setStampNote] = useState('');
   const [isSavingStamp, setIsSavingStamp] = useState(false);
-
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   // Resolve effective Last Update info (official Admin stamp, or newest DB record fallback)
   const effectiveLastUpdate = useMemo(() => {
@@ -520,40 +518,43 @@ const SalesInput = () => {
     setActiveTab('database');
   };
 
-  const handleDelete = async (row) => {
+  const handleDelete = (row) => {
     if (!row?.id) return;
-    if (
-      !window.confirm(
-        `Delete ${formatPeriodLabel(row.period)} quota record for "${row.staffName}"?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await deleteSale(row.id);
-      setSelectedIds((prev) => prev.filter((item) => item !== row.id));
-      toast.success(`Deleted quota record for "${row.staffName}".`);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete quota record.');
-    }
+    setConfirmAction({
+      title: 'Delete Quota Record?',
+      message: `Delete ${formatPeriodLabel(row.period)} quota record for "${row.staffName}"? This cannot be undone.`,
+      confirmText: 'Delete Record',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        try {
+          await deleteSale(row.id);
+          setSelectedIds((prev) => prev.filter((item) => item !== row.id));
+          toast.success(`Deleted quota record for "${row.staffName}".`);
+        } catch (err) {
+          toast.error(err?.message || 'Failed to delete quota record.');
+        }
+      }
+    });
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (!canDelete || selectedIds.length === 0) return;
-    if (
-      !window.confirm(
-        `Permanently delete ${selectedIds.length} selected quota record(s)?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await bulkDeleteSales(selectedIds);
-      toast.success(`Deleted ${selectedIds.length} quota record(s).`);
-      setSelectedIds([]);
-    } catch (err) {
-      toast.error(err?.message || 'Bulk delete failed.');
-    }
+    setConfirmAction({
+      title: `Delete ${selectedIds.length} Quota Record(s)?`,
+      message: `Permanently delete ${selectedIds.length} selected quota record(s)? This cannot be undone.`,
+      confirmText: 'Delete All Selected',
+      onConfirm: async () => {
+        const idsToDelete = [...selectedIds];
+        setConfirmAction(null);
+        try {
+          await bulkDeleteSales(idsToDelete);
+          toast.success(`Deleted ${idsToDelete.length} quota record(s).`);
+          setSelectedIds([]);
+        } catch (err) {
+          toast.error(err?.message || 'Bulk delete failed.');
+        }
+      }
+    });
   };
 
   const handleClonePreviousMonth = async () => {
@@ -993,18 +994,8 @@ const SalesInput = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={closeMobile}
-      />
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Page Header */}
             <BiPageHeader
               eyebrow="QUOTA, REVENUE & MARGIN INTELLIGENCE"
@@ -1027,19 +1018,35 @@ const SalesInput = () => {
                   )}
 
                   {canAdd && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setShowImport((prev) => !prev)}
-                      style={{
-                        background: showImport ? 'var(--primary-soft)' : undefined,
-                        borderColor: showImport ? 'var(--primary)' : undefined,
-                        color: showImport ? 'var(--primary)' : undefined,
-                        fontSize: '0.8rem'
-                      }}
-                    >
-                      <UploadCloud size={15} /> Import Excel / CSV
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setShowAiParserModal(true)}
+                        style={{
+                          borderColor: 'var(--border-glow)',
+                          background: 'var(--primary-soft)',
+                          color: 'var(--primary)',
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        <Sparkles size={15} /> AI Auto-Fill (Excel / Rekap)
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setShowImport((prev) => !prev)}
+                        style={{
+                          background: showImport ? 'var(--primary-soft)' : undefined,
+                          borderColor: showImport ? 'var(--primary)' : undefined,
+                          color: showImport ? 'var(--primary)' : undefined,
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        <UploadCloud size={15} /> Import Excel / CSV
+                      </button>
+                    </>
                   )}
 
                   <ExportMenu
@@ -3113,8 +3120,6 @@ const SalesInput = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* SLIDE-OVER CONSULTANT QUOTA SCORECARD DRAWER */}
@@ -3480,7 +3485,69 @@ const SalesInput = () => {
           </div>
         )}
       </SlideOverDrawer>
-    </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmText={confirmAction?.confirmText || 'Delete'}
+        cancelText="Cancel"
+        confirmVariant="danger"
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <AiParserModal
+        isOpen={showAiParserModal}
+        onClose={() => setShowAiParserModal(false)}
+        title="AI Batch Parser Target & Pencapaian Sales"
+        subtitle="Unggah Excel/CSV, foto tabel rekap cabang, atau tempel daftar omset & profit konsultan."
+        endpoint="/api/sales/parse-report"
+        staffList={activeStaff}
+        placeholderText="Contoh: Periode 2027-01 | Emilia Yuninda - Target Sales 250jt, Actual Sales 310jt, Target Profit 25jt, Actual Profit 31jt..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildSalesDraftsFromAi(rawAi, {
+            activeStaff,
+            defaultPeriod: selectedPeriod,
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {item.staffName} • <span style={{ color: 'var(--primary)' }}>{item.period}</span>
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Target: Rp {item.targetSales.toLocaleString('id-ID')} (Profit Rp {item.targetProfit.toLocaleString('id-ID')})
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--success)', fontWeight: '600' }}>
+              Actual: Rp {item.achievementSales.toLocaleString('id-ID')} (Profit Rp {item.achievementProfit.toLocaleString('id-ID')})
+            </div>
+          </div>
+        )}
+        onApplySingle={(item) => {
+          setEditingId(null);
+          setIsFormOpen(true);
+          setFormData({
+            period: item.period,
+            staffName: item.staffName,
+            targetSales: item.targetSales,
+            targetProfit: item.targetProfit,
+            achievementSales: item.achievementSales,
+            achievementProfit: item.achievementProfit
+          });
+          toast.success(`Draft target untuk ${item.staffName} dimuat ke form.`);
+        }}
+        onApplyBatch={async (items) => {
+          const count = await bulkImportSales(items, selectedPeriod);
+          if (count > 0) {
+            toast.success(`Berhasil menyimpan ${count} data target & pencapaian dari AI!`);
+            setActiveTab('database');
+          }
+        }}
+        batchLabel="Simpan Semua Target"
+      />
+    </>
   );
 };
 

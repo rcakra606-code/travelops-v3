@@ -1,11 +1,9 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity, DollarSign, TrendingUp, Sparkles, Download, Printer, ShieldAlert,
   SlidersHorizontal, ChevronDown, ChevronUp, ArrowRight
 } from 'lucide-react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import BiPageHeader from '../components/bi/BiPageHeader';
 import BiFilterBar from '../components/bi/BiFilterBar';
 import { BiLoadingGrid } from '../components/bi/BiStates';
@@ -54,7 +52,6 @@ const ExecutiveBI = () => {
   const userName = user?.name || '';
   const userRole = user?.role || 'Staff';
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() => window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('operational');
   const [periodPreset, setPeriodPreset] = useState('this_quarter');
   const [selectedScope, setSelectedScope] = useState(() => (isStaffOnly ? 'mine' : 'all'));
@@ -77,17 +74,6 @@ const ExecutiveBI = () => {
   }, []);
 
   const effectiveScope = canViewAllScope ? selectedScope : 'mine';
-
-  useEffect(() => {
-    const onResize = () => setIsSidebarOpen(window.innerWidth > 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  const toggleSidebar = useCallback(() => setIsSidebarOpen((prev) => !prev), []);
-  const closeMobile = useCallback(() => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  }, []);
 
   const isColdLoading =
     toursLoading &&
@@ -251,12 +237,7 @@ const ExecutiveBI = () => {
   const criticalCount = analytics.signals.filter((s) => s.severity === 'critical').length;
 
   return (
-    <div className="app-container">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-        <main className="content-area">
-          <div className="page-container" data-bi-density={density}>
+    <div className="page-container" data-bi-density={density}>
             <BiPageHeader
               eyebrow="Enterprise Business Intelligence"
               title="Executive Analytics Hub"
@@ -507,9 +488,6 @@ const ExecutiveBI = () => {
                 )}
               </div>
             )}
-          </div>
-        </main>
-      </div>
     </div>
   );
 };

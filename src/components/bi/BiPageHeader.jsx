@@ -13,14 +13,21 @@ const BiPageHeader = ({
     <header
       className="bi-page-header"
       style={{
+        position: 'relative',
+        overflow: 'hidden',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
         flexWrap: 'wrap',
         gap: '1rem',
-        paddingBottom: '1rem',
-        marginBottom: '1rem',
-        borderBottom: '1px solid var(--border)'
+        padding: '1rem 1.25rem',
+        marginBottom: '1.1rem',
+        borderRadius: '18px',
+        background: 'var(--glass-bg)',
+        backdropFilter: 'var(--glass-blur)',
+        WebkitBackdropFilter: 'var(--glass-blur)',
+        border: '1px solid var(--glass-border)',
+        boxShadow: 'var(--glass-shadow), var(--glass-highlight)'
       }}
     >
       <div style={{ minWidth: 0, flex: '1 1 320px' }}>

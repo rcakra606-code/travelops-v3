@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTours } from '../context/TourContext';
@@ -11,6 +12,68 @@ import {
   ChevronDown, ChevronRight, BarChart2, UserCheck, Compass, ExternalLink,
   PanelLeftClose, PanelLeftOpen, WifiOff, ClipboardList, PieChart, Plane
 } from 'lucide-react';
+
+const SidebarNavItem = ({
+  item,
+  category,
+  isSubItem = false,
+  isMiniRail,
+  currentPath,
+  closeMobile,
+  showMiniPopup,
+  hideMiniPopup
+}) => {
+  const isCurrent = currentPath === item.path;
+  return (
+    <NavLink
+      to={item.path}
+      aria-label={item.name}
+      onClick={() => {
+        hideMiniPopup();
+        closeMobile?.();
+      }}
+      onMouseEnter={(e) =>
+        showMiniPopup(e, {
+          label: item.name,
+          category,
+          badge: item.badge,
+          badgeTone: item.badgeTone,
+          isActive: isCurrent
+        })
+      }
+      onMouseLeave={hideMiniPopup}
+      onFocus={(e) =>
+        showMiniPopup(e, {
+          label: item.name,
+          category,
+          badge: item.badge,
+          badgeTone: item.badgeTone,
+          isActive: isCurrent
+        })
+      }
+      onBlur={hideMiniPopup}
+      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+      style={
+        isSubItem && !isMiniRail
+          ? { paddingLeft: '2.15rem', fontSize: '0.83rem' }
+          : { fontSize: '0.855rem' }
+      }
+    >
+      <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>{item.icon}</span>
+      <span className="sidebar-item-label" style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {item.name}
+      </span>
+      {item.badge > 0 && (
+        <span
+          className={`sidebar-badge ${item.badgeTone === 'urgent' ? 'sidebar-badge-urgent' : 'sidebar-badge-warning'}`}
+          title={isMiniRail ? undefined : `${item.badge} item perlu tindak lanjut`}
+        >
+          {item.badge > 99 ? '99+' : item.badge}
+        </span>
+      )}
+    </NavLink>
+  );
+};
 
 const Sidebar = ({ isOpen, closeMobile }) => {
   const { user } = useAuth();
@@ -28,12 +91,40 @@ const Sidebar = ({ isOpen, closeMobile }) => {
     }
   });
 
+  const [miniPopup, setMiniPopup] = useState(null);
+
   const [openGroups, setOpenGroups] = useState(() => ({
     operations: true,
     analytics: ['/sales', '/corporate', '/productivity', '/overtime', '/staff-performance'].includes(location.pathname)
   }));
 
+  const showMiniPopup = useCallback(
+    (e, meta) => {
+      if (!isMiniRail || typeof window === 'undefined' || window.innerWidth <= 768) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const clampedTop = Math.min(
+        Math.max(28, rect.top + rect.height / 2),
+        window.innerHeight - 28
+      );
+      setMiniPopup({
+        label: meta.label,
+        category: meta.category || null,
+        badge: meta.badge || 0,
+        badgeTone: meta.badgeTone || 'warning',
+        isActive: Boolean(meta.isActive),
+        top: clampedTop,
+        left: rect.right + 12
+      });
+    },
+    [isMiniRail]
+  );
+
+  const hideMiniPopup = useCallback(() => {
+    setMiniPopup(null);
+  }, []);
+
   const toggleMiniRail = () => {
+    setMiniPopup(null);
     setIsMiniRail((prev) => {
       const next = !prev;
       try {
@@ -157,41 +248,35 @@ const Sidebar = ({ isOpen, closeMobile }) => {
     { name: 'Pengaturan Sistem', path: '/settings', icon: <Settings size={17} /> }
   ];
 
-  const NavItemRender = ({ item, isSubItem = false }) => (
-    <NavLink
-      to={item.path}
-      onClick={closeMobile}
-      title={isMiniRail ? `${item.name}${item.badge > 0 ? ` (${item.badge})` : ''}` : undefined}
-      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-      style={
-        isSubItem && !isMiniRail
-          ? { paddingLeft: '2.15rem', fontSize: '0.83rem' }
-          : { fontSize: '0.855rem' }
-      }
-    >
-      <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>{item.icon}</span>
-      <span className="sidebar-item-label" style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {item.name}
-      </span>
-      {item.badge > 0 && (
-        <span
-          className={`sidebar-badge ${item.badgeTone === 'urgent' ? 'sidebar-badge-urgent' : 'sidebar-badge-warning'}`}
-          title={`${item.badge} item perlu tindak lanjut`}
-        >
-          {item.badge > 99 ? '99+' : item.badge}
-        </span>
-      )}
-    </NavLink>
+  const renderNavItem = (item, category, isSubItem = false) => (
+    <SidebarNavItem
+      key={item.path}
+      item={item}
+      category={category}
+      isSubItem={isSubItem}
+      isMiniRail={isMiniRail}
+      currentPath={location.pathname}
+      closeMobile={closeMobile}
+      showMiniPopup={showMiniPopup}
+      hideMiniPopup={hideMiniPopup}
+    />
   );
 
   return (
-    <aside className={`sidebar ${isOpen ? '' : 'closed'} ${isMiniRail ? 'mini-rail' : ''}`}>
-      {/* Brand Header (60px exact alignment with TopNav) */}
-      <div className="sidebar-header" style={{ padding: '0 1.05rem', height: '60px', justifyContent: 'space-between' }}>
+    <aside
+      className={`sidebar ${isOpen ? '' : 'closed'} ${isMiniRail ? 'mini-rail' : ''}`}
+      onMouseLeave={hideMiniPopup}
+    >
+      {/* Brand Header (64px exact alignment with TopNav) */}
+      <div className="sidebar-header" style={{ padding: '0 1.05rem', height: '64px', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
           <div
             onClick={isMiniRail ? toggleMiniRail : undefined}
-            title={isMiniRail ? 'Perluas Sidebar' : 'TravelOps'}
+            onMouseEnter={
+              isMiniRail ? (e) => showMiniPopup(e, { label: 'Perluas Sidebar', category: 'Navigasi' }) : undefined
+            }
+            onMouseLeave={hideMiniPopup}
+            title={isMiniRail ? undefined : 'TravelOps'}
             style={{
               width: '32px',
               height: '32px',
@@ -281,7 +366,10 @@ const Sidebar = ({ isOpen, closeMobile }) => {
           <button
             type="button"
             onClick={toggleMiniRail}
-            title="Perluas Sidebar"
+            onMouseEnter={(e) => showMiniPopup(e, { label: 'Perluas Sidebar', category: 'Tampilan' })}
+            onMouseLeave={hideMiniPopup}
+            onFocus={(e) => showMiniPopup(e, { label: 'Perluas Sidebar', category: 'Tampilan' })}
+            onBlur={hideMiniPopup}
             aria-label="Perluas Sidebar"
             style={{
               background: 'var(--bg-surface)',
@@ -302,15 +390,18 @@ const Sidebar = ({ isOpen, closeMobile }) => {
       )}
 
       {/* Navigation Sections */}
-      <nav aria-label="Navigasi Utama" style={{ marginTop: '0.4rem', overflowY: 'auto', flex: 1, padding: '0 0.4rem 1rem' }}>
+      <nav
+        className="sidebar-nav"
+        aria-label="Navigasi Utama"
+        onScroll={hideMiniPopup}
+        style={{ marginTop: '0.45rem', overflowY: 'auto', flex: 1, padding: '0 0.45rem 1rem' }}
+      >
         {/* OVERVIEW SECTION */}
         <div style={{ marginBottom: '0.65rem' }}>
           <div className="sidebar-category-title" style={{ padding: '0.4rem 0.75rem 0.25rem' }}>
             Workspace
           </div>
-          {overviewItems.map((item) => (
-            <NavItemRender key={item.path} item={item} />
-          ))}
+          {overviewItems.map((item) => renderNavItem(item, 'Workspace'))}
         </div>
 
         {/* OPERATIONS SECTION (Single Collapsible Section Header — No Double Heading) */}
@@ -341,9 +432,7 @@ const Sidebar = ({ isOpen, closeMobile }) => {
 
           {(openGroups.operations || isMiniRail) && (
             <div className="sub-menu fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '0.08rem' }}>
-              {operationsItems.map((item) => (
-                <NavItemRender key={item.path} item={item} />
-              ))}
+              {operationsItems.map((item) => renderNavItem(item, 'Layanan Tamu'))}
             </div>
           )}
         </div>
@@ -376,9 +465,7 @@ const Sidebar = ({ isOpen, closeMobile }) => {
 
           {(openGroups.analytics || isMiniRail) && (
             <div className="sub-menu fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '0.08rem' }}>
-              {analyticsItems.map((item) => (
-                <NavItemRender key={item.path} item={item} />
-              ))}
+              {analyticsItems.map((item) => renderNavItem(item, 'Laporan & Tim'))}
             </div>
           )}
         </div>
@@ -388,9 +475,7 @@ const Sidebar = ({ isOpen, closeMobile }) => {
           <div className="sidebar-category-title" style={{ padding: '0.4rem 0.75rem 0.25rem' }}>
             Referensi
           </div>
-          {intelItems.map((item) => (
-            <NavItemRender key={item.path} item={item} />
-          ))}
+          {intelItems.map((item) => renderNavItem(item, 'Referensi'))}
         </div>
 
         {/* ADMINISTRATION */}
@@ -399,9 +484,7 @@ const Sidebar = ({ isOpen, closeMobile }) => {
             <div className="sidebar-category-title" style={{ padding: '0.4rem 0.75rem 0.25rem' }}>
               Admin
             </div>
-            {adminItems.map((item) => (
-              <NavItemRender key={item.path} item={item} />
-            ))}
+            {adminItems.map((item) => renderNavItem(item, 'Admin'))}
           </div>
         )}
       </nav>
@@ -423,19 +506,39 @@ const Sidebar = ({ isOpen, closeMobile }) => {
             to="/track"
             target="_blank"
             rel="noopener noreferrer"
-            title="Portal Status Tamu"
+            aria-label="Portal Status Tamu"
+            onMouseEnter={(e) => showMiniPopup(e, { label: 'Portal Status Tamu', category: 'Eksternal' })}
+            onMouseLeave={hideMiniPopup}
+            onFocus={(e) => showMiniPopup(e, { label: 'Portal Status Tamu', category: 'Eksternal' })}
+            onBlur={hideMiniPopup}
             style={{ color: 'var(--primary)', display: 'flex' }}
           >
             <ExternalLink size={16} />
           </Link>
           <span
-            title={isOnline ? 'Online • Live Sync Aktif' : 'Offline — Tidak Ada Koneksi'}
+            tabIndex={0}
+            aria-label={isOnline ? 'Online • Live Sync Aktif' : 'Offline — Tidak Ada Koneksi'}
+            onMouseEnter={(e) =>
+              showMiniPopup(e, {
+                label: isOnline ? 'Online • Live Sync Aktif' : 'Offline — Tidak Ada Koneksi',
+                category: 'Status Sistem'
+              })
+            }
+            onMouseLeave={hideMiniPopup}
+            onFocus={(e) =>
+              showMiniPopup(e, {
+                label: isOnline ? 'Online • Live Sync Aktif' : 'Offline — Tidak Ada Koneksi',
+                category: 'Status Sistem'
+              })
+            }
+            onBlur={hideMiniPopup}
             style={{
               width: '10px',
               height: '10px',
               borderRadius: '50%',
               background: isOnline ? '#10b981' : '#f43f5e',
-              boxShadow: isOnline ? '0 0 8px rgba(16,185,129,0.6)' : '0 0 8px rgba(244,63,94,0.6)'
+              boxShadow: isOnline ? '0 0 8px rgba(16,185,129,0.6)' : '0 0 8px rgba(244,63,94,0.6)',
+              cursor: 'default'
             }}
           />
         </div>
@@ -486,6 +589,43 @@ const Sidebar = ({ isOpen, closeMobile }) => {
           </div>
         </div>
       )}
+
+      {/* Floating Frosted Glass Popup for Collapsed Mini-Rail Menu Identification */}
+      {isMiniRail &&
+        miniPopup &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="tooltip"
+            className={`sidebar-mini-popup glass ${miniPopup.isActive ? 'is-active' : ''}`}
+            style={{
+              top: `${miniPopup.top}px`,
+              left: `${miniPopup.left}px`
+            }}
+          >
+            {miniPopup.isActive && <span className="sidebar-mini-popup-indicator" aria-hidden="true" />}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.14rem', minWidth: 0 }}>
+              {miniPopup.category && (
+                <span className="sidebar-mini-popup-category">{miniPopup.category}</span>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <span className="sidebar-mini-popup-title">{miniPopup.label}</span>
+                {miniPopup.isActive && (
+                  <span className="sidebar-mini-popup-active-pill">Aktif</span>
+                )}
+                {miniPopup.badge > 0 && (
+                  <span
+                    className={`sidebar-badge ${miniPopup.badgeTone === 'urgent' ? 'sidebar-badge-urgent' : 'sidebar-badge-warning'}`}
+                    style={{ marginLeft: 0 }}
+                  >
+                    {miniPopup.badge > 99 ? '99+' : miniPopup.badge}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </aside>
   );
 };

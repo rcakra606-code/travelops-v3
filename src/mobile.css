@@ -12,7 +12,8 @@
 
   .sidebar .sidebar-header {
     justify-content: center !important;
-    padding: 0.85rem 0.45rem !important;
+    height: 64px !important;
+    padding: 0 0.45rem !important;
   }
 
   .sidebar .sidebar-brand-text,
@@ -90,7 +91,7 @@
 
   .card {
     padding: 1rem !important;
-    border-radius: 10px !important;
+    border-radius: 16px !important;
   }
 
   .data-table,

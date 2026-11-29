@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import SlideOverDrawer from '../components/SlideOverDrawer';
 import {
   DollarSign, Map, FileText, Phone, Plane, Building, Ship, Compass,
@@ -127,7 +125,6 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   const isLight = theme === 'light';
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activityFilter, setActivityFilter] = useState('All');
   const [activitySearch, setActivitySearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState('all'); // 'all' | 'mine'
@@ -193,25 +190,12 @@ const Dashboard = () => {
     (tours || []).length === 0;
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsSidebarOpen(window.innerWidth > 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  useEffect(() => {
     const hasSeenWelcome = sessionStorage.getItem('travelops_welcome_shown');
     if (!hasSeenWelcome && user) {
       sessionStorage.setItem('travelops_welcome_shown', 'true');
       toast.success(`${getGreeting()}, ${firstName}! Have a wonderful and smooth day ahead.`);
     }
   }, [user, firstName, toast]);
-
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
-  const closeSidebarOnMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   const toggleHideRevenue = () => {
     setHideRevenue((prev) => {
@@ -1032,9 +1016,19 @@ const Dashboard = () => {
 
     if (widget.id === 'welcome') {
       return (
-        <div key="welcome" className="bento-col-12 reveal surface dashboard-welcome-hero">
+        <div key="welcome" className="bento-col-12 reveal card dashboard-welcome-hero">
           <div style={{ position: 'relative', zIndex: 2, maxWidth: '680px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.3rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.32rem' }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: '3px',
+                  height: '13px',
+                  borderRadius: '9999px',
+                  background: 'var(--primary)',
+                  flexShrink: 0
+                }}
+              />
               <span
                 style={{
                   textTransform: 'uppercase',
@@ -1147,12 +1141,9 @@ const Dashboard = () => {
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.8rem',
-                padding: '0.85rem 1rem',
-                borderRadius: '14px',
+                padding: '0.88rem 1.05rem',
                 cursor: 'pointer',
                 textAlign: 'left',
-                background: isLight ? '#ffffff' : 'var(--bg-card)',
-                border: '1px solid var(--border)',
                 transition: 'transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease'
               }}
               onMouseOver={(e) => {
@@ -2343,15 +2334,8 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <div className={`overlay ${isSidebarOpen ? '' : 'hidden'}`} onClick={closeSidebarOnMobile}></div>
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeSidebarOnMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             <div className="bento-grid" style={{ marginTop: '0.25rem' }}>
               {isInitialLoading ? (
                 <>
@@ -2366,8 +2350,6 @@ const Dashboard = () => {
                 widgets.map((widget) => renderWidget(widget))
               )}
             </div>
-          </div>
-        </div>
       </div>
 
       {/* Quick Preview Drawer for Upcoming Trips & Services */}
@@ -2630,7 +2612,7 @@ const Dashboard = () => {
           ))}
         </div>
       </SlideOverDrawer>
-    </div>
+    </>
   );
 };
 

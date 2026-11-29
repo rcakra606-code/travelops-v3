@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback } from 'react';
+import { createContext, useContext, useCallback, useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
@@ -68,13 +68,20 @@ const loadCorporateFromDb = async () => {
 export const CorporateProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [activated, setActivated] = useState(false);
 
-  const { data, isLoading: loading } = useQuery({
+  const activate = useCallback(() => {
+    setActivated(true);
+  }, []);
+
+  const { data, isLoading } = useQuery({
     queryKey: QUERY_KEYS.corporate,
     queryFn: loadCorporateFromDb,
-    enabled: Boolean(user),
+    enabled: Boolean(user && activated),
     staleTime: 2 * 60 * 1000
   });
+
+  const loading = isLoading || (Boolean(user) && !activated);
 
   const corporateAccounts = data?.accounts || [];
   const corporateSales = data?.sales || [];
@@ -351,7 +358,7 @@ export const CorporateProvider = ({ children }) => {
     <CorporateContext.Provider value={{ 
       corporateAccounts, addAccount, updateAccount, deleteAccount, bulkImportAccounts, bulkUpsertAccounts,
       corporateSales, addSales, updateSales, deleteSales, bulkImportSales,
-      loading, refreshData: fetchData 
+      loading, refreshData: fetchData, activate
     }}>
       {children}
     </CorporateContext.Provider>
@@ -359,4 +366,11 @@ export const CorporateProvider = ({ children }) => {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useCorporate = () => useContext(CorporateContext);
+export const useCorporate = () => {
+  const ctx = useContext(CorporateContext);
+  const activate = ctx?.activate;
+  useEffect(() => {
+    activate?.();
+  }, [activate]);
+  return ctx;
+};

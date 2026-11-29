@@ -1,5 +1,6 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell
@@ -13,19 +14,38 @@ import { useTours } from '../../context/TourContext';
 import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
 
+const LOCAL_GEO_URL = '/data/countries-50m.json';
 const GEO_URL = 'https://unpkg.com/world-atlas@2.0.2/countries-50m.json';
+
+const fetchWorldAtlasData = async ({ signal }) => {
+  try {
+    const localRes = await fetch(LOCAL_GEO_URL, { signal });
+    const contentType = localRes.headers.get('content-type') || '';
+    if (localRes.ok && contentType.includes('json')) {
+      return await localRes.json();
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+  }
+  const cdnRes = await fetch(GEO_URL, { signal });
+  if (!cdnRes.ok) throw new Error('Map fetch failed');
+  return cdnRes.json();
+};
 
 const SummaryChartTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
     return (
       <div
+        className="glass"
         style={{
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border)',
-          padding: '0.55rem 0.9rem',
+          background: 'var(--glass-bg-elevated)',
+          backdropFilter: 'var(--glass-blur-heavy)',
+          WebkitBackdropFilter: 'var(--glass-blur-heavy)',
+          border: '1px solid var(--glass-border-strong)',
+          padding: '0.58rem 0.92rem',
           borderRadius: '10px',
           color: 'var(--text-main)',
-          boxShadow: 'var(--shadow-card-hover)',
+          boxShadow: '0 12px 28px rgba(2, 6, 23, 0.28)',
           fontSize: '0.8rem'
         }}
       >
@@ -49,26 +69,20 @@ const TourSummary = ({ onDrillToBookings }) => {
   const [tooltipContent, setTooltipContent] = useState('');
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
-  // Resilient GeoJSON fetch so offline / firewall environments render a clean fallback
-  const [geoState, setGeoState] = useState({ loading: true, data: null, failed: false });
+  // Cached local + CDN fallback GeoJSON fetch via React Query
+  const {
+    data: geoData = null,
+    isLoading: geoLoading,
+    isError: geoFailed
+  } = useQuery({
+    queryKey: ['travelops', 'world_atlas_50m'],
+    queryFn: fetchWorldAtlasData,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: 1
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(GEO_URL, { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error('Map fetch failed');
-        return res.json();
-      })
-      .then((json) => {
-        setGeoState({ loading: false, data: json, failed: false });
-      })
-      .catch((err) => {
-        if (err.name !== 'AbortError') {
-          setGeoState({ loading: false, data: null, failed: true });
-        }
-      });
-    return () => controller.abort();
-  }, []);
+  const geoState = { loading: geoLoading, data: geoData, failed: geoFailed };
 
   // Available departure years
   const yearOptions = useMemo(() => {
@@ -611,50 +625,54 @@ const TourSummary = ({ onDrillToBookings }) => {
         <div
           className="tour-map-sidebar"
           style={{
-            background: isLight ? '#f8fbff' : 'var(--bg-surface)',
-            padding: '1.25rem',
+            background: isLight ? 'rgba(248, 251, 255, 0.52)' : 'rgba(8, 14, 30, 0.42)',
+            padding: '1.1rem',
             display: 'flex',
             flexDirection: 'column'
           }}
         >
-          <div
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: '800',
-              color: 'var(--primary)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              marginBottom: '0.75rem'
-            }}
-          >
-            <Globe size={15} /> Destinations ({regionList.length})
-          </div>
-          <div style={{ fontSize: '1.15rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '0.75rem' }}>
-            {metrics.totalParticipants}{' '}
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '500' }}>
-              travelers
-            </span>
+          <div style={{ flexShrink: 0 }}>
+            <div
+              style={{
+                fontSize: '0.76rem',
+                fontWeight: '800',
+                color: 'var(--primary)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                marginBottom: '0.45rem'
+              }}
+            >
+              <Globe size={15} /> Destinations ({regionList.length})
+            </div>
+            <div style={{ fontSize: '1.15rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '0.75rem' }}>
+              {metrics.totalParticipants}{' '}
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '500' }}>
+                travelers
+              </span>
+            </div>
           </div>
 
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+          <div className="tour-map-list">
             {regionList.length > 0 ? (
               regionList.map((region) => (
                 <button
                   key={region.name}
                   type="button"
+                  className="tour-map-item"
                   onClick={() => onDrillToBookings && onDrillToBookings('all', region.name)}
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     width: '100%',
-                    background: isLight ? '#ffffff' : 'rgba(255, 255, 255, 0.02)',
+                    flexShrink: 0,
+                    background: isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.035)',
                     border: '1px solid var(--border)',
-                    borderRadius: '9px',
-                    padding: '0.5rem 0.7rem',
+                    borderRadius: '10px',
+                    padding: '0.46rem 0.72rem',
                     cursor: onDrillToBookings ? 'pointer' : 'default',
                     textAlign: 'left'
                   }}
@@ -693,12 +711,13 @@ const TourSummary = ({ onDrillToBookings }) => {
         {/* Map Area (or Resilient Ranked Visual Fallback if CDN unreachable) */}
         <div
           className="tour-map-canvas"
-          style={{ background: isLight ? '#ffffff' : 'var(--bg-card)' }}
+          style={{ background: 'transparent' }}
           onMouseMove={(e) => setTooltipPos({ x: e.clientX, y: e.clientY })}
         >
           {geoState.loading ? (
             <div
               style={{
+                width: '100%',
                 height: '100%',
                 minHeight: '340px',
                 display: 'flex',
@@ -711,7 +730,7 @@ const TourSummary = ({ onDrillToBookings }) => {
               Loading destination world map...
             </div>
           ) : geoState.failed || !geoState.data ? (
-            <div style={{ padding: '1.5rem', height: '100%', overflowY: 'auto' }}>
+            <div style={{ padding: '1.5rem', width: '100%', height: '100%', overflowY: 'auto' }}>
               <div style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '0.35rem' }}>
                 Destination Market Share Breakdown
               </div>
@@ -750,7 +769,9 @@ const TourSummary = ({ onDrillToBookings }) => {
           ) : (
             <ComposableMap
               projection="geoMercator"
-              projectionConfig={{ scale: 118 }}
+              width={900}
+              height={500}
+              projectionConfig={{ scale: 124, center: [0, 20] }}
               style={{ width: '100%', height: '100%' }}
             >
               <Geographies geography={geoState.data}>
@@ -809,20 +830,23 @@ const TourSummary = ({ onDrillToBookings }) => {
           {tooltipContent &&
             createPortal(
               <div
+                className="glass"
                 style={{
                   position: 'fixed',
                   top: tooltipPos.y - 38,
                   left: tooltipPos.x + 12,
-                  background: 'var(--bg-card)',
+                  background: 'var(--glass-bg-elevated)',
+                  backdropFilter: 'var(--glass-blur-heavy)',
+                  WebkitBackdropFilter: 'var(--glass-blur-heavy)',
                   color: 'var(--text-main)',
-                  padding: '0.42rem 0.85rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
+                  padding: '0.44rem 0.88rem',
+                  borderRadius: '10px',
+                  border: '1px solid var(--glass-border-strong)',
                   pointerEvents: 'none',
                   zIndex: 999999,
                   fontSize: '0.78rem',
                   fontWeight: '700',
-                  boxShadow: 'var(--shadow-card-hover)'
+                  boxShadow: '0 12px 28px rgba(2, 6, 23, 0.28)'
                 }}
               >
                 {tooltipContent}

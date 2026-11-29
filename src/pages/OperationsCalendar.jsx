@@ -1,7 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import SlideOverDrawer from '../components/SlideOverDrawer';
 import { useTours } from '../context/TourContext';
 import { useCruises } from '../context/CruiseContext';
@@ -128,12 +126,6 @@ const OperationsCalendar = () => {
   const { toast } = useToast();
 
   const isLight = theme === 'light';
-
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   // Calendar View State: 'month' | 'week' | 'agenda'
   const [viewMode, setViewMode] = useState('month');
@@ -863,16 +855,8 @@ const OperationsCalendar = () => {
   const activeDayDrawerEvents = drawerDate ? eventsByDate[drawerDate] || [] : [];
 
   return (
-    <div className="app-container fade-in">
-      <div className={`overlay ${isSidebarOpen ? '' : 'hidden'}`} onClick={closeMobile} />
-
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container" style={{ maxWidth: '1600px' }}>
+    <>
+      <div className="page-container fade-in" style={{ maxWidth: '1600px' }}>
             {/* Header Title, Period Snapshot & View Controls */}
             <div
               style={{
@@ -1955,8 +1939,6 @@ const OperationsCalendar = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* ================= UNIFIED SEAMLESS SLIDE-OVER DRAWER ================= */}
@@ -2296,7 +2278,7 @@ const OperationsCalendar = () => {
           </div>
         )}
       </SlideOverDrawer>
-    </div>
+    </>
   );
 };
 

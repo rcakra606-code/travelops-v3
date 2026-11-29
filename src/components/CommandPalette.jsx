@@ -51,29 +51,19 @@ const quickCreateCommands = [
 
 const CommandPalette = () => {
   const { user } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef(null);
-  const navigate = useNavigate();
-
-  // Load Data for Deep-Link Omni-Search
-  const { tours } = useTours();
-  const { corporateAccounts } = useCorporate();
-  const { cruises } = useCruises();
-  const { hotels } = useHotels();
-  const { documents } = useDocuments();
-  const { telecoms } = useTelecoms();
+  const [sessionKey, setSessionKey] = useState(0);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (!user) return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
-        setIsOpen((prev) => !prev);
-        setQuery('');
-        setSelectedIndex(0);
+        setIsOpen((prev) => {
+          const next = !prev;
+          if (next) setSessionKey((k) => k + 1);
+          return next;
+        });
       }
       if (e.key === 'Escape' && isOpen) {
         setIsOpen(false);
@@ -82,9 +72,8 @@ const CommandPalette = () => {
 
     const handleOpenCustom = () => {
       if (!user) return;
+      setSessionKey((k) => k + 1);
       setIsOpen(true);
-      setQuery('');
-      setSelectedIndex(0);
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -95,11 +84,29 @@ const CommandPalette = () => {
     };
   }, [isOpen, user]);
 
+  if (!user || !isOpen) return null;
+
+  return <CommandPaletteDialog key={sessionKey} user={user} onClose={() => setIsOpen(false)} />;
+};
+
+const CommandPaletteDialog = ({ user, onClose }) => {
+  const { theme, toggleTheme } = useTheme();
+  const [query, setQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const inputRef = useRef(null);
+  const navigate = useNavigate();
+
+  // Load Data for Deep-Link Omni-Search only when palette opens
+  const { tours } = useTours();
+  const { corporateAccounts } = useCorporate();
+  const { cruises } = useCruises();
+  const { hotels } = useHotels();
+  const { documents } = useDocuments();
+  const { telecoms } = useTelecoms();
+
   useEffect(() => {
-    if (isOpen && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [isOpen]);
+    inputRef.current?.focus();
+  }, []);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -323,7 +330,7 @@ const CommandPalette = () => {
         }
       });
     }
-    setIsOpen(false);
+    onClose();
   };
 
   const handleKeyDown = (e) => {
@@ -340,22 +347,21 @@ const CommandPalette = () => {
     }
   };
 
-  if (!user || !isOpen) return null;
-
   return (
     <div
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 999999,
-        background: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(8px)',
+        background: 'rgba(2, 6, 23, 0.52)',
+        backdropFilter: 'blur(10px)',
+        WebkitBackdropFilter: 'blur(10px)',
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'center',
         padding: '9vh 1.25rem 2rem 1.25rem'
       }}
-      onClick={() => setIsOpen(false)}
+      onClick={onClose}
     >
       <div
         className="card glass fade-in"
@@ -365,12 +371,11 @@ const CommandPalette = () => {
         style={{
           width: '100%',
           maxWidth: '680px',
-          background: 'var(--bg-card)',
-          borderRadius: '14px',
+          borderRadius: '18px',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.55)',
+          boxShadow: '0 25px 55px -12px rgba(0, 0, 0, 0.55)',
           padding: 0
         }}
         onClick={(e) => e.stopPropagation()}
@@ -522,7 +527,7 @@ const CommandPalette = () => {
           style={{
             padding: '0.6rem 1.15rem',
             borderTop: '1px solid var(--border)',
-            background: 'var(--bg-surface)',
+            background: 'var(--glass-bg-subtle, rgba(15, 23, 42, 0.14))',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',

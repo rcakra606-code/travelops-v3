@@ -32,12 +32,15 @@ const BiTooltip = ({
 
   return (
     <div
+      className="glass"
       style={{
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-hover)',
-        borderRadius: '8px',
-        padding: '0.6rem 0.78rem',
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.24)',
+        background: 'var(--glass-bg-elevated)',
+        backdropFilter: 'var(--glass-blur-heavy)',
+        WebkitBackdropFilter: 'var(--glass-blur-heavy)',
+        border: '1px solid var(--glass-border-strong)',
+        borderRadius: '10px',
+        padding: '0.62rem 0.82rem',
+        boxShadow: '0 12px 28px rgba(2, 6, 23, 0.28)',
         minWidth: '170px',
         fontSize: '0.76rem'
       }}

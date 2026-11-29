@@ -1,8 +1,10 @@
-import { createContext, useContext, useEffect, useCallback } from 'react';
+import { createContext, useContext, useEffect, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 import { QUERY_KEYS } from '../lib/queryClient';
 import { useAuth } from './AuthContext';
+import { getArchiveCutoffDate, getArchiveCutoffTimestamp } from '../utils/archiveScope';
+import { assertRecordVersionFresh } from '../utils/concurrencyGuard';
 import {
   normalizeDocumentApplicants,
   applicantsToGuestName
@@ -94,56 +96,70 @@ const pickImportField = (row, keys) => {
   return '';
 };
 
-const loadDocumentsFromDb = async () => {
-  const { data, error } = await supabase
+const mapDocumentRow = (d) => {
+  const syncedStatus = resolveLogisticsStatus(d.shipping_status, d.received_status, d.send_date);
+  const applicants = normalizeDocumentApplicants(d.applicants, d.guest_name);
+  const syncedGuestName = d.guest_name || applicantsToGuestName(applicants);
+
+  return {
+    id: d.id,
+    docType: d.doc_type || '',
+    guestName: syncedGuestName || '',
+    applicants,
+    country: d.country || '',
+    receiveDate: d.receive_date || '',
+    estimatedDone: d.estimated_done || '',
+    sendDate: d.send_date || '',
+    price: Number(d.price) || 0,
+    supplier: d.supplier || '',
+    processType: d.process_type || 'Normal',
+    bookingCode: d.booking_code || '',
+    invoiceNumber: d.invoice_number || '',
+    phoneNumber: d.phone_number || '',
+    staff: d.staff || '',
+    tourCode: d.tour_code || '',
+    notes: d.notes || '',
+    shippingStatus: syncedStatus,
+    shippingMethod: d.shipping_method || '',
+    shippingCourier: d.shipping_courier || '',
+    shippingResi: d.shipping_resi || '',
+    shippingNotes: d.shipping_notes || '',
+    receivedStatus: d.received_status || '',
+    appointmentDate: d.appointment_date || '',
+    appointmentTime: d.appointment_time || '',
+    appointmentLocation: d.appointment_location || '',
+    updatedAt: d.updated_at || d.created_at || null
+  };
+};
+
+const loadDocumentsFromDb = async ({ includeArchive = false } = {}) => {
+  let query = supabase
     .from('travelops_documents')
     .select('*')
     .order('created_at', { ascending: false });
+
+  if (!includeArchive) {
+    const cutoffDate = getArchiveCutoffDate(2);
+    const cutoffTs = getArchiveCutoffTimestamp(2);
+    query = query.or(
+      `receive_date.gte.${cutoffDate},receive_date.is.null,created_at.gte.${cutoffTs}`
+    );
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
 
-  return (data || []).map((d) => {
-    const syncedStatus = resolveLogisticsStatus(d.shipping_status, d.received_status, d.send_date);
-    const applicants = normalizeDocumentApplicants(d.applicants, d.guest_name);
-    const syncedGuestName = d.guest_name || applicantsToGuestName(applicants);
-
-    return {
-      id: d.id,
-      docType: d.doc_type || '',
-      guestName: syncedGuestName || '',
-      applicants,
-      country: d.country || '',
-      receiveDate: d.receive_date || '',
-      estimatedDone: d.estimated_done || '',
-      sendDate: d.send_date || '',
-      price: Number(d.price) || 0,
-      supplier: d.supplier || '',
-      processType: d.process_type || 'Normal',
-      bookingCode: d.booking_code || '',
-      invoiceNumber: d.invoice_number || '',
-      phoneNumber: d.phone_number || '',
-      staff: d.staff || '',
-      tourCode: d.tour_code || '',
-      notes: d.notes || '',
-      shippingStatus: syncedStatus,
-      shippingMethod: d.shipping_method || '',
-      shippingCourier: d.shipping_courier || '',
-      shippingResi: d.shipping_resi || '',
-      shippingNotes: d.shipping_notes || '',
-      receivedStatus: d.received_status || '',
-      appointmentDate: d.appointment_date || '',
-      appointmentTime: d.appointment_time || '',
-      appointmentLocation: d.appointment_location || ''
-    };
-  });
+  return (data || []).map(mapDocumentRow);
 };
 
 export const DocumentProvider = ({ children }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [includeArchive, setIncludeArchive] = useState(false);
 
   const { data: documents = [], isLoading: loading } = useQuery({
-    queryKey: QUERY_KEYS.documents,
-    queryFn: loadDocumentsFromDb,
+    queryKey: [...QUERY_KEYS.documents, includeArchive ? 'all' : 'recent'],
+    queryFn: () => loadDocumentsFromDb({ includeArchive }),
     enabled: Boolean(user),
     staleTime: 2 * 60 * 1000
   });
@@ -229,6 +245,12 @@ export const DocumentProvider = ({ children }) => {
   const updateDocument = async (id, updatedData) => {
     try {
       const existing = documents.find((d) => d.id === id);
+      await assertRecordVersionFresh({
+        supabase,
+        table: 'travelops_documents',
+        id,
+        expectedUpdatedAt: updatedData._expectedUpdatedAt ?? existing?.updatedAt ?? null
+      });
       const dbUpdates = {};
 
       if (updatedData.docType !== undefined) dbUpdates.doc_type = (updatedData.docType || '').trim();
@@ -283,7 +305,27 @@ export const DocumentProvider = ({ children }) => {
 
       const { error } = await supabase.from('travelops_documents').update(dbUpdates).eq('id', id);
       if (error) throw error;
-      await fetchDocuments();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.documents }, (prev = []) =>
+        prev.map((d) => {
+          if (d.id !== id) return d;
+          const nextSendDate = dbUpdates.send_date !== undefined ? dbUpdates.send_date || '' : d.sendDate;
+          const nextReceived = dbUpdates.received_status !== undefined ? dbUpdates.received_status || '' : d.receivedStatus;
+          const rawShip = dbUpdates.shipping_status !== undefined ? dbUpdates.shipping_status : d.shippingStatus;
+          const nextApplicants = dbUpdates.applicants
+            ? normalizeDocumentApplicants(dbUpdates.applicants, dbUpdates.guest_name ?? d.guestName)
+            : d.applicants;
+          return {
+            ...d,
+            ...updatedData,
+            applicants: nextApplicants,
+            guestName: dbUpdates.guest_name ?? applicantsToGuestName(nextApplicants) ?? d.guestName,
+            sendDate: nextSendDate,
+            receivedStatus: nextReceived,
+            shippingStatus: resolveLogisticsStatus(rawShip, nextReceived, nextSendDate)
+          };
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents });
     } catch (err) {
       console.error('Update document error:', err);
       throw err;
@@ -294,7 +336,8 @@ export const DocumentProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_documents').delete().eq('id', id);
       if (error) throw error;
-      await fetchDocuments();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.documents }, (prev = []) => prev.filter((d) => d.id !== id));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents });
     } catch (err) {
       console.error('Delete document error:', err);
       throw err;
@@ -305,6 +348,7 @@ export const DocumentProvider = ({ children }) => {
     if (!Array.isArray(ids) || ids.length === 0) return;
     try {
       const todayStr = toLocalTodayStr();
+      const patchById = new Map();
       await Promise.all(
         ids.map((id) => {
           const target = documents.find((d) => d.id === id);
@@ -321,10 +365,25 @@ export const DocumentProvider = ({ children }) => {
               send_date: target?.sendDate || todayStr
             };
           }
+          patchById.set(id, patch);
           return supabase.from('travelops_documents').update(patch).eq('id', id);
         })
       );
-      await fetchDocuments();
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.documents }, (prev = []) =>
+        prev.map((d) => {
+          if (!patchById.has(d.id)) return d;
+          const p = patchById.get(d.id);
+          const nextSendDate = p.send_date !== undefined ? p.send_date || '' : d.sendDate;
+          const nextRec = p.received_status !== undefined ? p.received_status || '' : d.receivedStatus;
+          return {
+            ...d,
+            shippingStatus: resolveLogisticsStatus(p.shipping_status, nextRec, nextSendDate),
+            receivedStatus: nextRec,
+            sendDate: nextSendDate
+          };
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents });
     } catch (err) {
       console.error('Bulk update document status error:', err);
       throw err;
@@ -336,7 +395,9 @@ export const DocumentProvider = ({ children }) => {
     try {
       const { error } = await supabase.from('travelops_documents').delete().in('id', ids);
       if (error) throw error;
-      await fetchDocuments();
+      const idSet = new Set(ids);
+      queryClient.setQueriesData({ queryKey: QUERY_KEYS.documents }, (prev = []) => prev.filter((d) => !idSet.has(d.id)));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents });
     } catch (err) {
       console.error('Bulk delete documents error:', err);
       throw err;
@@ -530,7 +591,9 @@ export const DocumentProvider = ({ children }) => {
         deleteDocument,
         bulkUpdateDocumentStatus,
         bulkDeleteDocuments,
-        bulkImportDocuments
+        bulkImportDocuments,
+        includeArchive,
+        setIncludeArchive
       }}
     >
       {children}

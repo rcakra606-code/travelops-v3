@@ -1,6 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
+import { useState, useMemo, useCallback } from 'react';
 import BiPageHeader from '../components/bi/BiPageHeader';
 import ProductivityOverviewTab from '../components/productivity/ProductivityOverviewTab';
 import ProductivityComparisonTab from '../components/productivity/ProductivityComparisonTab';
@@ -8,6 +6,8 @@ import ProductivityReportTab from '../components/productivity/ProductivityReport
 import ProductivityDatabaseTab from '../components/productivity/ProductivityDatabaseTab';
 import ProductivityEntryModal from '../components/productivity/ProductivityEntryModal';
 import ProductivityInspectorDrawer from '../components/productivity/ProductivityInspectorDrawer';
+import AiParserModal from '../components/shared/AiParserModal';
+import { buildProductivityDraftsFromAi } from '../utils/productivityAiParser';
 import {
   useProductivity,
   PRODUCTIVITY_CATEGORIES,
@@ -17,9 +17,10 @@ import { useUsers } from '../context/UserContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useDataTable } from '../hooks/useDataTable';
+import { useUrlParamState } from '../hooks/useUrlFilters';
 import {
   Plus, UploadCloud, Activity, BarChart2, FileText, Database,
-  ChevronLeft, ChevronRight, RotateCcw
+  ChevronLeft, ChevronRight, RotateCcw, Sparkles
 } from 'lucide-react';
 import { formatMonthLabel } from '../utils/formatters';
 import { resolveHorizonRange, shiftYearMonth } from '../utils/staffPerformanceEngine';
@@ -93,25 +94,13 @@ const Productivity = () => {
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [activeStaff, productivityData, user, users]);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() => window.innerWidth > 768);
-  const toggleSidebar = useCallback(() => setIsSidebarOpen((prev) => !prev), []);
-  const closeMobile = useCallback(() => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  }, []);
-
-  useEffect(() => {
-    const onResize = () => setIsSidebarOpen(window.innerWidth > 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
   const today = new Date();
   const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const currentYearNum = today.getFullYear();
   const currentQuarterNum = Math.floor(today.getMonth() / 3) + 1;
 
-  const [activeTab, setActiveTab] = useState('overview');
-  const [horizonMode, setHorizonMode] = useState('all');
+  const [activeTab, setActiveTab] = useUrlParamState('tab', 'overview');
+  const [horizonMode, setHorizonMode] = useUrlParamState('horizon', 'all');
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
   const [selectedYear, setSelectedYear] = useState(currentYearNum);
   const [selectedQuarter, setSelectedQuarter] = useState(currentQuarterNum);
@@ -132,6 +121,7 @@ const Productivity = () => {
 
   // Database & Modal State
   const [showImporter, setShowImporter] = useState(false);
+  const [showAiParserModal, setShowAiParserModal] = useState(false);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [selectedIds, setSelectedIds] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -477,15 +467,8 @@ const Productivity = () => {
   ];
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-      <div className={`overlay ${isSidebarOpen ? '' : 'hidden'}`} onClick={closeMobile} />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <main className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             <BiPageHeader
               eyebrow="Daily Tasks & Revenue Intelligence"
               title="Produktivitas & P&L"
@@ -494,6 +477,21 @@ const Productivity = () => {
               actions={
                 canAdd ? (
                   <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary no-print"
+                      onClick={() => setShowAiParserModal(true)}
+                      style={{
+                        fontSize: '0.78rem',
+                        padding: '0.45rem 0.85rem',
+                        borderRadius: '8px',
+                        borderColor: 'var(--border-glow)',
+                        background: 'var(--primary-soft)',
+                        color: 'var(--primary)'
+                      }}
+                    >
+                      <Sparkles size={14} aria-hidden="true" /> AI Batch Parser (P&amp;L)
+                    </button>
                     <button
                       type="button"
                       className="btn btn-secondary no-print"
@@ -768,8 +766,6 @@ const Productivity = () => {
                 />
               )}
             </div>
-          </div>
-        </main>
       </div>
 
       <ProductivityEntryModal
@@ -806,7 +802,51 @@ const Productivity = () => {
         onCloseConfirm={() => setConfirmState({ isOpen: false, mode: 'single', targetId: null, label: '' })}
         onConfirmDelete={handleConfirmDelete}
       />
-    </div>
+
+      <AiParserModal
+        isOpen={showAiParserModal}
+        onClose={() => setShowAiParserModal(false)}
+        title="AI Batch Parser Produktivitas & P&L"
+        subtitle="Ekstrak rekap Excel/CSV, foto invoice, atau catatan transaksi & klasifikasikan ke kategori Retail / Corporate otomatis."
+        endpoint="/api/productivity/parse-ledger"
+        staffList={activeStaff}
+        placeholderText="Contoh: 2027-01 | Emilia | Flight Retail | Sales Rp 45.000.000 | Profit Rp 4.500.000 | Catatan: SQ CGK-NRT..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildProductivityDraftsFromAi(rawAi, {
+            activeStaff,
+            defaultStaffName: isStaff ? user?.name || '' : '',
+            defaultMonth: horizonMode === 'month' ? selectedMonth : currentMonthStr,
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {item.staff || 'Staff'} • <span style={{ color: 'var(--primary)' }}>{item.category}</span> ({item.type})
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Periode: {item.date} {item.remarks ? `• ${item.remarks}` : ''}
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--success)', fontWeight: '600' }}>
+              Omset: Rp {item.salesAmount.toLocaleString('id-ID')} • Profit: Rp {item.profitAmount.toLocaleString('id-ID')}
+            </div>
+          </div>
+        )}
+        onApplySingle={(item) => {
+          setEditingRec(null);
+          setFormData(buildDefaultForm(item));
+          setIsModalOpen(true);
+          toast.success('Draft transaksi P&L dimuat ke formulir.');
+        }}
+        onApplyBatch={async (items) => {
+          const result = await bulkImport(items);
+          const count = typeof result === 'number' ? result : result?.importedCount ?? items.length;
+          toast.success(`Berhasil menyimpan ${count} entri Produktivitas & P&L dari AI!`);
+          setActiveTab('database');
+        }}
+        batchLabel="Simpan Semua Entri P&L"
+      />
+    </>
   );
 };
 

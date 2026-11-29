@@ -38,9 +38,14 @@ const BiFilterBar = ({
       role="region"
       aria-label="Filter Analitik"
       style={{
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border)',
-        borderRadius: '10px',
+        position: 'relative',
+        overflow: 'hidden',
+        background: 'var(--glass-bg)',
+        backdropFilter: 'var(--glass-blur)',
+        WebkitBackdropFilter: 'var(--glass-blur)',
+        border: '1px solid var(--glass-border)',
+        borderRadius: '16px',
+        boxShadow: 'var(--glass-shadow), var(--glass-highlight)',
         padding: '0.68rem 0.9rem',
         marginBottom: '1.1rem',
         display: 'flex',

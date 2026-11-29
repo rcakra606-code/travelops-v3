@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
+import ConfirmModal from '../components/ConfirmModal';
 import { useAuth } from '../context/AuthContext';
 import { useUsers } from '../context/UserContext';
 import { useToast } from '../context/ToastContext';
@@ -42,7 +41,6 @@ const Profile = () => {
   const { overtimes = [] } = useOvertimes() || {};
   const { documents = [] } = useDocuments() || {};
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('identity'); // 'identity' | 'security' | 'sessions' | 'activity'
 
   // Avatar Gradient preference
@@ -75,10 +73,8 @@ const Profile = () => {
   // Active Sessions State
   const [activeSessions, setActiveSessions] = useState([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [showRevokeAllConfirm, setShowRevokeAllConfirm] = useState(false);
   const currentSessionId = useMemo(() => localStorage.getItem('travelops_session_id') || '', []);
-
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
-  const closeMobile = () => window.innerWidth <= 768 && setIsSidebarOpen(false);
 
   // Copy User ID to clipboard
   const handleCopyId = () => {
@@ -246,10 +242,12 @@ const Profile = () => {
   };
 
   // Revoke all other sessions
-  const handleRevokeAllOtherSessions = async () => {
-    if (!window.confirm("Disconnect all other logged-in sessions? Only this browser will remain signed in.")) {
-      return;
-    }
+  const handleRevokeAllOtherSessions = () => {
+    setShowRevokeAllConfirm(true);
+  };
+
+  const performRevokeAllOtherSessions = async () => {
+    setShowRevokeAllConfirm(false);
     try {
       let query = supabase.from('user_sessions').delete().eq('user_id', user.id);
       if (currentSessionId) {
@@ -316,15 +314,8 @@ const Profile = () => {
   }, [user, neonBlue]);
 
   return (
-    <div className="app-container fade-in">
-      <div className={`overlay ${isSidebarOpen ? '' : 'hidden'}`} onClick={closeMobile} />
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-      
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-        
-        <div className="content-area">
-          <div className="page-container" style={{ maxWidth: '1100px', margin: '0 auto' }}>
+    <>
+      <div className="page-container fade-in" style={{ maxWidth: '1100px', margin: '0 auto' }}>
 
             {/* HERO PROFILE IDENTITY CARD (Restrained, Zero Blurred Glow Orb) */}
             <div className="card" style={{
@@ -1202,10 +1193,19 @@ const Profile = () => {
               </div>
             )}
 
-          </div>
-        </div>
       </div>
-    </div>
+
+      <ConfirmModal
+        isOpen={showRevokeAllConfirm}
+        title="Disconnect Other Sessions?"
+        message="Disconnect all other logged-in sessions? Only this browser will remain signed in."
+        confirmText="Disconnect All"
+        cancelText="Cancel"
+        confirmVariant="danger"
+        onConfirm={performRevokeAllOtherSessions}
+        onCancel={() => setShowRevokeAllConfirm(false)}
+      />
+    </>
   );
 };
 

@@ -148,6 +148,26 @@ export const cruiseGuideAuditSchema = z.object({
   ship: z.record(z.string(), z.any()).optional().nullable()
 });
 
+export const parseCrudMultimodalSchema = z
+  .object({
+    fileBase64: z.string().optional(),
+    mimeType: z.string().max(120).optional(),
+    fileName: z.string().max(255).optional(),
+    rawText: z.string().max(40000).optional(),
+    sheetName: z.string().max(120).optional(),
+    previewRows: z.array(z.array(z.any())).max(80).optional(),
+    staffList: z.array(z.any()).optional()
+  })
+  .refine(
+    (data) =>
+      Boolean(data.fileBase64 && data.fileBase64.trim().length > 10) ||
+      Boolean(data.rawText && data.rawText.trim().length > 0) ||
+      (Array.isArray(data.previewRows) && data.previewRows.length > 0),
+    {
+      message: 'Unggah file (PDF / Foto / Excel / CSV) atau tempel teks konfirmasi terlebih dahulu.'
+    }
+  );
+
 export function formatZodError(error) {
   if (!error?.issues?.length) return 'Invalid request payload.';
   return error.issues

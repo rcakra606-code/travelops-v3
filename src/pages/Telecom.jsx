@@ -1,7 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import SlideOverDrawer from '../components/SlideOverDrawer';
 import FloatingBulkBar from '../components/FloatingBulkBar';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -9,6 +7,9 @@ import EmptyState from '../components/EmptyState';
 import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import DraftBanner from '../components/DraftBanner';
 import ConfirmModal from '../components/ConfirmModal';
+import AiParserModal from '../components/shared/AiParserModal';
+import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
+import { buildTelecomDraftsFromAi } from '../utils/telecomAiParser';
 import { useFormDraft } from '../hooks/useFormDraft';
 import CsvImportUtility from '../components/CsvImportUtility';
 import Pagination from '../components/Pagination';
@@ -22,6 +23,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useDataTable } from '../hooks/useDataTable';
+import { useVirtualTable } from '../hooks/useVirtualTable';
+import { useUrlParamState } from '../hooks/useUrlFilters';
 import {
   Plus,
   Edit2,
@@ -328,7 +331,9 @@ const Telecom = () => {
     deleteTelecom,
     bulkUpdateTelecomWorkflow,
     bulkDeleteTelecoms,
-    bulkImportTelecoms
+    bulkImportTelecoms,
+    includeArchive,
+    setIncludeArchive
   } = useTelecoms();
   const { users } = useUsers();
   const { user } = useAuth();
@@ -365,15 +370,15 @@ const Telecom = () => {
   const canEditRecord = (recordStaff) =>
     isAdmin || isManager || (isStaff && recordStaff === currentUserName);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  const [activeTab, setActiveTab] = useState(() =>
-    location.state?.openTab === 'database' || location.state?.openId ? 'database' : 'dashboard'
-  );
+  const telTabOverride =
+    location.state?.openTab === 'database' || location.state?.openId ? 'database' : undefined;
+  const [activeTab, setActiveTab] = useUrlParamState('tab', 'dashboard', telTabOverride);
   const [showImport, setShowImport] = useState(false);
-  const [selectedYear, setSelectedYear] = useState('All');
+  const [showAiParserModal, setShowAiParserModal] = useState(false);
+  const [selectedYear, setSelectedYear] = useUrlParamState('year', 'All');
 
   // Table scope & bulk selection
-  const [tableScope, setTableScope] = useState('all'); // 'all' | 'upcoming' | 'active' | 'return_due' | 'deposit_held' | 'completed' | 'mine'
+  const [tableScope, setTableScope] = useUrlParamState('scope', 'all'); // 'all' | 'upcoming' | 'active' | 'return_due' | 'deposit_held' | 'completed' | 'mine'
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Booking / Edit Modal & Drawer States
@@ -382,6 +387,7 @@ const Telecom = () => {
   const [isDuplicateMode, setIsDuplicateMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [previewTelId, setPreviewTelId] = useState(() => location.state?.openId || null);
 
   // React to deep-link / Quick Create navigation even when already mounted on /telecom
@@ -470,11 +476,6 @@ const Telecom = () => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   // Enrich records with accurate local-date Roaming & Device Lifecycle
   const enrichedTelecoms = useMemo(() => {
@@ -756,22 +757,23 @@ const Telecom = () => {
     }
   };
 
-  const handleDelete = async (tel) => {
-    if (
-      !window.confirm(
-        `Delete ${tel.typeProduct || 'Travel SIM / WiFi'} order for "${tel.nama}"? This cannot be undone.`
-      )
-    ) {
-      return;
-    }
-    try {
-      await deleteTelecom(tel.id);
-      if (previewTelId === tel.id) setPreviewTelId(null);
-      setSelectedIds((prev) => prev.filter((item) => item !== tel.id));
-      toast.success(`Deleted record for "${tel.nama}".`);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete record.');
-    }
+  const handleDelete = (tel) => {
+    setConfirmAction({
+      title: 'Delete SIM / WiFi Order?',
+      message: `Delete ${tel.typeProduct || 'Travel SIM / WiFi'} order for "${tel.nama}"? This cannot be undone.`,
+      confirmText: 'Delete Order',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        try {
+          await deleteTelecom(tel.id);
+          if (previewTelId === tel.id) setPreviewTelId(null);
+          setSelectedIds((prev) => prev.filter((item) => item !== tel.id));
+          toast.success(`Deleted record for "${tel.nama}".`);
+        } catch (err) {
+          toast.error(err?.message || 'Failed to delete record.');
+        }
+      }
+    });
   };
 
   const handleOpenQuickSettlement = (tel, mode = 'return') => {
@@ -848,25 +850,27 @@ const Telecom = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (!canDelete || selectedIds.length === 0) return;
-    if (
-      !window.confirm(
-        `Permanently delete ${selectedIds.length} selected Travel SIM / WiFi record(s)?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await bulkDeleteTelecoms(selectedIds);
-      if (previewTelId && selectedIds.includes(previewTelId)) {
-        setPreviewTelId(null);
+    setConfirmAction({
+      title: `Delete ${selectedIds.length} Order(s)?`,
+      message: `Permanently delete ${selectedIds.length} selected Travel SIM / WiFi record(s)? This cannot be undone.`,
+      confirmText: 'Delete All Selected',
+      onConfirm: async () => {
+        const idsToDelete = [...selectedIds];
+        setConfirmAction(null);
+        try {
+          await bulkDeleteTelecoms(idsToDelete);
+          if (previewTelId && idsToDelete.includes(previewTelId)) {
+            setPreviewTelId(null);
+          }
+          toast.success(`Deleted ${idsToDelete.length} record(s).`);
+          setSelectedIds([]);
+        } catch (err) {
+          toast.error(err?.message || 'Bulk delete failed.');
+        }
       }
-      toast.success(`Deleted ${selectedIds.length} record(s).`);
-      setSelectedIds([]);
-    } catch (err) {
-      toast.error(err?.message || 'Bulk delete failed.');
-    }
+    });
   };
 
   const handleCsvImport = async (rows) => {
@@ -1021,6 +1025,8 @@ const Telecom = () => {
     });
   }, [enrichedTelecoms, tableScope, currentUserName]);
 
+  const [tablePageSize, setTablePageSize] = useState(15);
+
   const {
     sortConfig,
     filters,
@@ -1034,7 +1040,24 @@ const Telecom = () => {
     setCurrentPage,
     totalItems,
     itemsPerPage
-  } = useDataTable(scopedTelecoms, { key: 'tanggalMulai', direction: 'desc' }, 10);
+  } = useDataTable(scopedTelecoms, { key: 'tanggalMulai', direction: 'desc' }, tablePageSize);
+
+  const {
+    scrollRef: tableScrollRef,
+    isVirtualized,
+    virtualItems,
+    paddingTop,
+    paddingBottom
+  } = useVirtualTable({
+    count: paginatedData.length,
+    estimateSize: 60,
+    overscan: 8,
+    threshold: 40
+  });
+
+  const visibleTelecoms = isVirtualized
+    ? virtualItems.map((vi) => paginatedData[vi.index]).filter(Boolean)
+    : paginatedData;
 
   const exportableTableData = useMemo(() => {
     let list = [...scopedTelecoms];
@@ -1310,19 +1333,8 @@ const Telecom = () => {
   );
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={closeMobile}
-      />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Page Header */}
             <BiPageHeader
               eyebrow="ROAMING, eSIM & POCKET WIFI DESK"
@@ -1330,6 +1342,20 @@ const Telecom = () => {
               subtitle="Manage eSIM dispatches, physical SIM handovers, Pocket WiFi device returns, and security deposit refunds."
               actions={
                 <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowAiParserModal(true)}
+                    style={{
+                      borderColor: 'var(--border-glow)',
+                      background: 'var(--primary-soft)',
+                      color: 'var(--primary)',
+                      fontSize: '0.82rem',
+                      padding: '0.5rem 0.9rem'
+                    }}
+                  >
+                    <Sparkles size={15} /> AI Auto-Fill (Order / Chat WA)
+                  </button>
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -1500,6 +1526,12 @@ const Telecom = () => {
                   ))}
                 </div>
               )}
+
+              <ArchiveToggleButton
+                compact
+                includeArchive={includeArchive}
+                onToggle={() => setIncludeArchive((prev) => !prev)}
+              />
             </div>
 
             {activeTab === 'dashboard' ? (
@@ -2675,7 +2707,11 @@ const Telecom = () => {
                     overflow: 'hidden'
                   }}
                 >
-                  <div className="table-sticky-wrapper desktop-table-view">
+                  <div
+                    ref={tableScrollRef}
+                    className="table-sticky-wrapper desktop-table-view"
+                    style={isVirtualized ? { maxHeight: '640px', overflowY: 'auto' } : undefined}
+                  >
                     <table className="data-table" style={{ width: '100%', minWidth: '1100px' }}>
                       <thead
                         style={{
@@ -2798,7 +2834,12 @@ const Telecom = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {paginatedData.map((tel) => {
+                        {isVirtualized && paddingTop > 0 && (
+                          <tr>
+                            <td colSpan="8" style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+                        {visibleTelecoms.map((tel) => {
                           const lifeMeta = getLifecycleMeta(
                             tel.lifecycleStatus,
                             isLight
@@ -3064,6 +3105,12 @@ const Telecom = () => {
                           );
                         })}
 
+                        {isVirtualized && paddingBottom > 0 && (
+                          <tr>
+                            <td colSpan="8" style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+
                         {paginatedData.length === 0 && (
                           <tr>
                             <td colSpan="8" style={{ padding: 0 }}>
@@ -3181,6 +3228,10 @@ const Telecom = () => {
                     onPageChange={setCurrentPage}
                     totalItems={totalItems}
                     itemsPerPage={itemsPerPage}
+                    onItemsPerPageChange={(nextSize) => {
+                      setTablePageSize(nextSize);
+                      setCurrentPage(1);
+                    }}
                   />
 
                   <FloatingBulkBar
@@ -3248,8 +3299,6 @@ const Telecom = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* ADD / EDIT / DUPLICATE ORDER MODAL */}
@@ -4774,7 +4823,72 @@ const Telecom = () => {
         onConfirm={handleCloseModal}
         onCancel={() => setShowConfirmClose(false)}
       />
-    </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmText={confirmAction?.confirmText || 'Delete'}
+        cancelText="Cancel"
+        confirmVariant="danger"
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <AiParserModal
+        isOpen={showAiParserModal}
+        onClose={() => setShowAiParserModal(false)}
+        title="AI Auto-Fill Order SIM, eSIM & WiFi"
+        subtitle="Unggah PDF/screenshot e-voucher/slip order, atau tempel langsung chat pemesanan WhatsApp tamu."
+        endpoint="/api/telecoms/parse-order"
+        staffList={activeStaff}
+        defaultMode="text"
+        placeholderText="Contoh chat WA: Mau pesan Pocket WiFi Jepang tgl 1-8 Feb 2027 a/n Ibu Clara Tan (081288990011), deposit 500rb BCA 5270192831 a/n Clara Tan..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildTelecomDraftsFromAi(rawAi, {
+            activeStaff,
+            defaultStaffName,
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {item.nama} • <span style={{ color: 'var(--primary)' }}>{item.typeProduct}</span> ({item.region})
+            </div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              Telp: {item.noTelephone || '-'} • Sewa: {item.tanggalMulai || '?'} s/d {item.tanggalSelesai || '?'}
+            </div>
+            {(item.jumlahDepositNumeric > 0 || item.bank) && (
+              <div style={{ fontSize: '0.74rem', color: 'var(--success)', fontWeight: '600' }}>
+                Deposit: Rp {item.jumlahDepositNumeric.toLocaleString('id-ID')} ({item.depositStatus})
+                {item.bank ? ` • ${item.bank} ${item.noRekening}` : ''}
+              </div>
+            )}
+          </div>
+        )}
+        onApplySingle={(draft) => {
+          setEditingTel(null);
+          setIsDuplicateMode(false);
+          setFormData({ ...buildEmptyForm(''), ...draft });
+          setCountrySearch(draft.region || '');
+          setIsModalOpen(true);
+          toast.success('Draft order SIM / WiFi dimasukkan ke formulir.');
+        }}
+        onApplyBatch={async (items) => {
+          const rows = items.map((i) => ({
+            ...i,
+            jumlahDeposit: i.jumlahDepositNumeric ?? (Number(i.jumlahDeposit) || 0)
+          }));
+          const count = await bulkImportTelecoms(rows, defaultStaffName);
+          if (count > 0) {
+            toast.success(`Berhasil mengimpor ${count} order SIM / WiFi dengan AI!`);
+            setActiveTab('database');
+          }
+        }}
+        batchLabel="Simpan Semua Order"
+      />
+    </>
   );
 };
 

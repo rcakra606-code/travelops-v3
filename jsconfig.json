@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src/schemas/**/*",
+    "src/utils/aiParserShared.js",
+    "src/utils/hotelAiParser.js",
+    "src/utils/cruiseAiParser.js",
+    "src/utils/telecomAiParser.js",
+    "src/utils/salesAiParser.js",
+    "src/utils/productivityAiParser.js",
+    "src/utils/overtimeAiParser.js",
+    "src/utils/corporateSalesAiParser.js"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

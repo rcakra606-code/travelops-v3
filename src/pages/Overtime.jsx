@@ -1,7 +1,5 @@
 import { useState, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import Pagination from '../components/Pagination';
 import ExportMenu from '../components/ExportMenu';
 import FloatingBulkBar from '../components/FloatingBulkBar';
@@ -22,10 +20,12 @@ import {
   OvertimeDossierDrawer,
   OvertimeConfirmDeleteModal
 } from '../components/overtime/OvertimeModals';
+import AiParserModal from '../components/shared/AiParserModal';
+import { buildOvertimeDraftsFromAi } from '../utils/overtimeAiParser';
 import { 
   Plus, Edit2, Trash2, Clock, 
   BarChart2, CheckCircle2, XCircle, AlertCircle, 
-  Search, Users, Eye, Upload, Filter, Check
+  Search, Users, Eye, Upload, Filter, Check, Sparkles
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, 
@@ -62,11 +62,11 @@ const Overtime = () => {
     );
   }, [users]);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState('dashboard');
   
   // Modals & Drawer State
   const [isModalOpen, setIsModalOpen] = useState(() => Boolean(location.state?.openNew));
+  const [showAiParserModal, setShowAiParserModal] = useState(false);
   const [editingOT, setEditingOT] = useState(null);
   const [viewingOT, setViewingOT] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
@@ -109,9 +109,6 @@ const Overtime = () => {
   };
 
   const [formData, setFormData] = useState(initialFormData);
-
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
-  const closeMobile = () => window.innerWidth <= 768 && setIsSidebarOpen(false);
 
   const isAdmin = user?.role === 'Admin';
   const isManager = user?.role === 'Manager';
@@ -439,14 +436,8 @@ const Overtime = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} toggleSidebar={toggleSidebar} closeMobile={closeMobile} />
-      
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-        
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
 
             {/* HEADER BAR */}
             <BiPageHeader
@@ -455,6 +446,21 @@ const Overtime = () => {
               subtitle="Operational extra-hours claims, multi-level approvals, and workforce resource tracking."
               actions={
                 <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowAiParserModal(true)}
+                    style={{
+                      borderColor: 'var(--border-glow)',
+                      background: 'var(--primary-soft)',
+                      color: 'var(--primary)',
+                      fontSize: '0.82rem',
+                      padding: '0.5rem 0.9rem'
+                    }}
+                  >
+                    <Sparkles size={15} /> AI Auto-Fill Jadwal Shift
+                  </button>
+
                   <ExportMenu
                     data={filteredOvertimes}
                     columns={exportColumns}
@@ -1016,8 +1022,6 @@ const Overtime = () => {
               </div>
             )}
 
-          </div>
-        </div>
       </div>
 
       {/* 360° OVERTIME DOSSIER DRAWER */}
@@ -1051,7 +1055,60 @@ const Overtime = () => {
         message={deleteConfirm.message}
       />
 
-    </div>
+      <AiParserModal
+        isOpen={showAiParserModal}
+        onClose={() => setShowAiParserModal(false)}
+        title="AI Auto-Fill Jadwal Lembur & Pameran"
+        subtitle="Tempel pesan WhatsApp roster shift pameran/bandara atau unggah foto/Excel jadwal kerja tim."
+        endpoint="/api/overtimes/parse-schedule"
+        staffList={activeStaff}
+        defaultMode="text"
+        placeholderText="Contoh jadwal WA: Travel Fair JCC tgl 14 Feb 2027 (09.00 - 17.30): Emilia & Raden jaga booth VIP..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildOvertimeDraftsFromAi(rawAi, {
+            activeStaff,
+            defaultStaffName: user?.name || '',
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {item.staff || 'Staff'} • <span style={{ color: 'var(--primary)' }}>{item.hours} jam</span>
+            </div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              {item.eventName} • Tanggal: {item.date}
+            </div>
+            {item.remarks && (
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-subtle)' }}>{item.remarks}</div>
+            )}
+          </div>
+        )}
+        onApplySingle={(item) => {
+          setEditingOT(null);
+          setFormData({
+            staff: item.staff,
+            eventName: item.eventName,
+            date: item.date,
+            hours: String(item.hours || ''),
+            status: 'Pending',
+            remarks: item.remarks
+          });
+          setIsModalOpen(true);
+          toast.success('Draft shift lembur dimuat ke formulir.');
+        }}
+        onApplyBatch={async (items) => {
+          const res = await bulkImportOvertimes(items);
+          if (res?.success) {
+            toast.success(`Berhasil menyimpan ${res.count || items.length} catatan lembur tim dari AI!`);
+            setActiveTab('database');
+          } else {
+            throw new Error(res?.error || 'Gagal menyimpan batch lembur.');
+          }
+        }}
+        batchLabel="Simpan Semua Jadwal Lembur"
+      />
+    </>
   );
 };
 

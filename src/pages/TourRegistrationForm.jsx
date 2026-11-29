@@ -18,9 +18,8 @@ import {
   FileText,
   Edit3
 } from 'lucide-react';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import TourRegistrationPreview from '../components/tours/TourRegistrationPreview';
+import ConfirmModal from '../components/ConfirmModal';
 import { useAuth } from '../context/AuthContext';
 import { useUsers } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
@@ -106,12 +105,12 @@ const TourRegistrationForm = () => {
   const defaultStaffName =
     user && (user.role || '').toLowerCase() !== 'admin' ? user.name || '' : '';
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [previewMode, setPreviewMode] = useState('both'); // 'page1' | 'page2' | 'both'
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [showAdvancedText, setShowAdvancedText] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   // Mark body while on registration form so keyboard Ctrl+P isolates ONLY the 2 A4 sheets
   useEffect(() => {
@@ -297,10 +296,11 @@ const TourRegistrationForm = () => {
   };
 
   const handleResetForm = () => {
-    const confirmed = window.confirm(
-      'Reset seluruh isian formulir pendaftaran? Data di database tour tidak akan terpengaruh.'
-    );
-    if (!confirmed) return;
+    setShowResetConfirm(true);
+  };
+
+  const performResetForm = () => {
+    setShowResetConfirm(false);
     const fresh = createInitialForm(form.receivedBy || defaultStaffName);
     fresh.branchName = form.branchName || getSavedBranch();
     setForm(fresh);
@@ -313,8 +313,11 @@ const TourRegistrationForm = () => {
   };
 
   const sectionCardStyle = {
-    background: 'var(--bg-card)',
-    border: '1px solid var(--border)',
+    background: 'var(--glass-bg, var(--bg-card))',
+    backdropFilter: 'var(--glass-blur)',
+    WebkitBackdropFilter: 'var(--glass-blur)',
+    border: '1px solid var(--glass-border, var(--border))',
+    boxShadow: 'var(--glass-highlight), var(--glass-shadow)',
     borderRadius: '14px',
     padding: '1.15rem 1.25rem'
   };
@@ -338,7 +341,8 @@ const TourRegistrationForm = () => {
   };
 
   return (
-    <div className="app-container">
+    <>
+      <div className="page-container fade-in" style={{ maxWidth: '1760px', margin: '0 auto' }}>
       {/* Screen preview page toggle + strict Ctrl+P print isolation (hides all web UI & overlays) */}
       <style>{`
         .tour-reg-screen-hidden {
@@ -428,26 +432,6 @@ const TourRegistrationForm = () => {
           }
         }
       `}</style>
-
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={() => {
-          if (window.innerWidth <= 768) setIsSidebarOpen(false);
-        }}
-      />
-
-      <Sidebar
-        isOpen={isSidebarOpen}
-        closeMobile={() => {
-          if (window.innerWidth <= 768) setIsSidebarOpen(false);
-        }}
-      />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={() => setIsSidebarOpen((prev) => !prev)} />
-
-        <div className="content-area">
-          <div className="page-container" style={{ maxWidth: '1760px', margin: '0 auto' }}>
           {/* Page Header */}
           <div
             className="no-print-area"
@@ -1280,10 +1264,19 @@ const TourRegistrationForm = () => {
               </div>
             </div>
           </div>
-          </div>
-        </div>
       </div>
-    </div>
+
+      <ConfirmModal
+        isOpen={showResetConfirm}
+        title="Reset Formulir Pendaftaran?"
+        message="Reset seluruh isian formulir pendaftaran? Data di database tour tidak akan terpengaruh."
+        confirmText="Ya, Reset Form"
+        cancelText="Batal"
+        confirmVariant="warning"
+        onConfirm={performResetForm}
+        onCancel={() => setShowResetConfirm(false)}
+      />
+    </>
   );
 };
 

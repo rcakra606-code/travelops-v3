@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dns from 'dns';
@@ -33,6 +33,7 @@ import {
   runCruiseAiAudit,
   runScheduledCruiseRefresh
 } from './server/cruiseFreshnessRunner.js';
+import { CRUD_AI_ROUTES, executeCrudAiParse } from './server/crudAiHandlers.js';
 import {
   createUserSchema,
   resetPasswordSchema,
@@ -47,6 +48,7 @@ import {
   parseCorporateExcelSchema,
   parseFlightReservationSchema,
   cruiseGuideAuditSchema,
+  parseCrudMultimodalSchema,
   validateBody
 } from './src/schemas/apiSchemas.js';
 import { validateCruiseAuditPayload } from './src/utils/cruiseAiFreshnessAgent.js';
@@ -162,6 +164,20 @@ const emailLimiter = rateLimit({
   legacyHeaders: false,
   store: createRateLimitStore('email'),
   message: { success: false, message: 'Email sending limit reached. Please try again in an hour.' }
+});
+
+// Rate Limiting (Per-User Quota for Gemini AI Endpoints)
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 45, // 45 AI requests per authenticated user (falls back to normalized IP if anonymous)
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.authUser?.id ? `ai-uid:${req.authUser.id}` : ipKeyGenerator(req.ip)),
+  store: createRateLimitStore('ai'),
+  message: {
+    success: false,
+    message: 'Batas pemakaian AI (45x per 15 menit) tercapai. Silakan tunggu sebentar sebelum mencoba lagi.'
+  }
 });
 
 // Middleware (Restricted CORS)
@@ -606,7 +622,7 @@ async function runWithModelFallback(runnerFn) {
 }
 
 // 1. Parse Tour Itinerary PDF with Gemini Multimodal
-app.post('/api/knowledge/parse-itinerary-pdf', requireAuth, validateBody(parseItineraryPdfSchema), async (req, res) => {
+app.post('/api/knowledge/parse-itinerary-pdf', requireAuth, aiLimiter, validateBody(parseItineraryPdfSchema), async (req, res) => {
   try {
     const { pdfBase64, fileName, prompt: customPrompt } = req.body;
     if (!pdfBase64) {
@@ -756,7 +772,7 @@ IMPORTANT: Respond ONLY with valid, parseable JSON matching this format without 
 });
 
 // 1b. Parse Tour Registration Form (PDF / Image) into TourWizard Draft via Gemini Multimodal
-app.post('/api/tours/parse-registration-form', requireAuth, validateBody(parseFormFileSchema), async (req, res) => {
+app.post('/api/tours/parse-registration-form', requireAuth, aiLimiter, validateBody(parseFormFileSchema), async (req, res) => {
   try {
     const { fileBase64, mimeType, fileName, staffList } = req.body || {};
 
@@ -823,7 +839,7 @@ app.post('/api/tours/parse-registration-form', requireAuth, validateBody(parseFo
 });
 
 // 1c. Parse Visa / Document Request Form (Lark PDF / Image) into Document Draft(s) via Gemini Multimodal
-app.post('/api/documents/parse-request-form', requireAuth, validateBody(parseFormFileSchema), async (req, res) => {
+app.post('/api/documents/parse-request-form', requireAuth, aiLimiter, validateBody(parseFormFileSchema), async (req, res) => {
   try {
     const { fileBase64, mimeType, fileName, staffList } = req.body || {};
 
@@ -890,7 +906,7 @@ app.post('/api/documents/parse-request-form', requireAuth, validateBody(parseFor
 });
 
 // 2. Generate or Enrich Destination Intelligence on-demand with AI
-app.post('/api/knowledge/generate-destination-ai', requireAuth, validateBody(generateDestinationSchema), async (req, res) => {
+app.post('/api/knowledge/generate-destination-ai', requireAuth, aiLimiter, validateBody(generateDestinationSchema), async (req, res) => {
   try {
     const { query, type, context } = req.body;
     if (!query || !type) {
@@ -973,7 +989,7 @@ ${type === 'country' ? `
 });
 
 // 2b. Audit Destination Entity Freshness with AI
-app.post('/api/knowledge/audit-entity', requireAuth, validateBody(auditEntitySchema), async (req, res) => {
+app.post('/api/knowledge/audit-entity', requireAuth, aiLimiter, validateBody(auditEntitySchema), async (req, res) => {
   try {
     const { prompt } = req.body;
     if (!prompt) {
@@ -1002,7 +1018,7 @@ app.post('/api/knowledge/audit-entity', requireAuth, validateBody(auditEntitySch
 });
 
 // 3. AI Operations Copilot Assistant (Proxied for security, protects API key, Hybrid pgvector + pg_trgm RAG)
-app.post('/api/ai/copilot-chat', requireAuth, validateBody(copilotChatSchema), async (req, res) => {
+app.post('/api/ai/copilot-chat', requireAuth, aiLimiter, validateBody(copilotChatSchema), async (req, res) => {
   try {
     const { message, history, userContext, currentPath } = req.body;
 
@@ -1103,7 +1119,7 @@ Provide a structured, accurate, and actionable response based on the above opera
 });
 
 // 3b. Enterprise Business Intelligence AI Analyst (PII-Free Aggregated KPIs -> Structured 7-Element JSON, Cached 5m)
-app.post('/api/bi/generate-insights', requireAuth, validateBody(biInsightsSchema), async (req, res) => {
+app.post('/api/bi/generate-insights', requireAuth, aiLimiter, validateBody(biInsightsSchema), async (req, res) => {
   try {
     const { snapshot } = req.body || {};
     const validation = validateBiSnapshotPayload(snapshot);
@@ -1162,7 +1178,7 @@ app.post('/api/bi/generate-insights', requireAuth, validateBody(biInsightsSchema
 });
 
 // 3c. AI Corporate Accounts Excel / CSV Schema Mapper & Form Extractor
-app.post('/api/corporate/parse-accounts-excel', requireAuth, validateBody(parseCorporateExcelSchema), async (req, res) => {
+app.post('/api/corporate/parse-accounts-excel', requireAuth, aiLimiter, validateBody(parseCorporateExcelSchema), async (req, res) => {
   try {
     const validation = validateCorporateExcelPayload(req.body);
     if (!validation.valid) {
@@ -1220,7 +1236,7 @@ app.post('/api/corporate/parse-accounts-excel', requireAuth, validateBody(parseC
 });
 
 // 3d. AI Flight Ticket Reservation Parser (Screenshot / PDF / Pure GDS Text)
-app.post('/api/flights/parse-reservation', requireAuth, validateBody(parseFlightReservationSchema), async (req, res) => {
+app.post('/api/flights/parse-reservation', requireAuth, aiLimiter, validateBody(parseFlightReservationSchema), async (req, res) => {
   try {
     const validation = validateFlightReservationPayload(req.body);
     if (!validation.valid) {
@@ -1281,7 +1297,7 @@ app.post('/api/flights/parse-reservation', requireAuth, validateBody(parseFlight
 });
 
 // 3e. Cruise Sales Guide AI Freshness Agent (Grounded Live Web Search Audit for Brand or Individual Ship)
-app.post('/api/cruise-guide/ai-audit', requireAuth, validateBody(cruiseGuideAuditSchema), async (req, res) => {
+app.post('/api/cruise-guide/ai-audit', requireAuth, aiLimiter, validateBody(cruiseGuideAuditSchema), async (req, res) => {
   try {
     const validation = validateCruiseAuditPayload(req.body);
     if (!validation.valid) {
@@ -1316,6 +1332,26 @@ app.post('/api/cruise-guide/ai-audit', requireAuth, validateBody(cruiseGuideAudi
     });
   }
 });
+
+// 3f. Unified AI Parsers for Remaining CRUD Modules (Hotel, Cruise, Telecom, Sales, Productivity, Overtime, Corporate Sales)
+for (const crudRoute of CRUD_AI_ROUTES) {
+  app.post(crudRoute.path, requireAuth, aiLimiter, validateBody(parseCrudMultimodalSchema), async (req, res) => {
+    try {
+      const client = getAiClient();
+      const { status, payload } = await executeCrudAiParse(crudRoute, req.body, {
+        client,
+        runGeminiFallback: async (_unusedClient, fn) => runWithModelFallback(fn)
+      });
+      return res.status(status).json(payload);
+    } catch (error) {
+      logger.error({ err: error.message, route: crudRoute.path }, 'Error running CRUD AI parser');
+      return res.status(500).json({
+        success: false,
+        error: error.message || `Gagal memproses data AI untuk modul ${crudRoute.key}.`
+      });
+    }
+  });
+}
 
 // 4. Transactional Email Dispatch (Resend HTTP API primary + Pooled SMTP fallback + DB Idempotency)
 app.post('/api/send-email', requireAuth, emailLimiter, validateBody(sendEmailSchema), async (req, res) => {

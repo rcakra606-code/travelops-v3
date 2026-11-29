@@ -7,7 +7,7 @@ const Pagination = ({
   totalItems, 
   itemsPerPage, 
   onItemsPerPageChange,
-  pageSizeOptions = [10, 15, 25, 50, 100]
+  pageSizeOptions = [10, 15, 25, 50, 100, 200]
 }) => {
   if (totalPages <= 1 && totalItems === 0) return null;
 
@@ -43,7 +43,7 @@ const Pagination = ({
   const endItem = Math.min(currentPage * itemsPerPage, totalItems);
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderTop: '1px solid var(--border)', background: 'var(--bg-card)', borderBottomLeftRadius: '1rem', borderBottomRightRadius: '1rem', flexWrap: 'wrap', gap: '0.85rem' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderTop: '1px solid var(--border)', background: 'transparent', borderBottomLeftRadius: '1rem', borderBottomRightRadius: '1rem', flexWrap: 'wrap', gap: '0.85rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ color: 'var(--text-muted)', fontSize: '0.835rem' }}>
           Menampilkan <strong style={{ color: 'var(--text-main)' }}>{totalItems > 0 ? startItem : 0}</strong> - <strong style={{ color: 'var(--text-main)' }}>{endItem}</strong> dari total <strong style={{ color: 'var(--primary)' }}>{totalItems}</strong> data

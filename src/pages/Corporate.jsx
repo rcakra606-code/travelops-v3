@@ -1,7 +1,5 @@
-import { Fragment, useState, useMemo, useRef } from 'react';
+import { Fragment, useState, useMemo, useRef, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import Pagination from '../components/Pagination';
 import ExportMenu from '../components/ExportMenu';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -21,7 +19,9 @@ import {
   AccountDossierDrawer,
   ConfirmDeleteModal
 } from '../components/corporate/CorporateModals';
-import CorporateAiImportModal from '../components/corporate/CorporateAiImportModal';
+const CorporateAiImportModal = lazy(() => import('../components/corporate/CorporateAiImportModal'));
+import AiParserModal from '../components/shared/AiParserModal';
+import { buildCorporateSalesDraftsFromAi } from '../utils/corporateSalesAiParser';
 import {
   formatCorporateIdr,
   parseCommaNumber,
@@ -64,7 +64,6 @@ const Corporate = () => {
   const isLight = theme === 'light';
   const neonBlue = isLight ? '#0284c7' : '#00d4ff';
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [activeTab, setActiveTab] = useState(() => (location.state?.openId ? 'accounts' : 'dashboard'));
   const [selectedAccountFilter, setSelectedAccountFilter] = useState('All');
   
@@ -93,6 +92,7 @@ const Corporate = () => {
   // Modals & Drawer State
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isAiImportModalOpen, setIsAiImportModalOpen] = useState(false);
+  const [isSalesAiModalOpen, setIsSalesAiModalOpen] = useState(false);
   const [isSalesModalOpen, setIsSalesModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState(null);
   const [viewingAccount, setViewingAccount] = useState(() => {
@@ -147,9 +147,6 @@ const Corporate = () => {
 
   const [accountFormData, setAccountFormData] = useState(initialAccountData);
   const [salesFormData, setSalesFormData] = useState(initialSalesData);
-
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
-  const closeMobile = () => window.innerWidth <= 768 && setIsSidebarOpen(false);
 
   const isAdmin = user?.role === 'Admin';
   const isManager = user?.role === 'Manager';
@@ -646,14 +643,8 @@ const Corporate = () => {
   }, [corporateSales]);
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} toggleSidebar={toggleSidebar} closeMobile={closeMobile} />
-      
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-        
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
 
             {/* HEADER BAR */}
             <BiPageHeader
@@ -1660,6 +1651,23 @@ const Corporate = () => {
 
                     {canAdd && (
                       <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => setIsSalesAiModalOpen(true)}
+                          style={{
+                            borderColor: 'var(--border-glow)',
+                            background: 'var(--primary-soft)',
+                            color: 'var(--primary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            borderRadius: '10px',
+                            padding: '0.55rem 0.95rem'
+                          }}
+                        >
+                          <Sparkles size={15} /> AI Auto-Fill Sales
+                        </button>
                         <button 
                           className="btn" 
                           onClick={() => fileInputSalesRef.current?.click()}
@@ -1781,8 +1789,6 @@ const Corporate = () => {
               </div>
             )}
 
-          </div>
-        </div>
       </div>
 
       {/* 360° ACCOUNT DOSSIER SLIDE-OVER DRAWER */}
@@ -1807,13 +1813,17 @@ const Corporate = () => {
       />
 
       {/* AI EXCEL AUTO-INPUT MODAL FOR CORPORATE ACCOUNTS */}
-      <CorporateAiImportModal
-        isOpen={isAiImportModalOpen}
-        onClose={() => setIsAiImportModalOpen(false)}
-        existingAccounts={corporateAccounts}
-        onConfirmImport={bulkUpsertAccounts}
-        neonBlue={neonBlue}
-      />
+      {isAiImportModalOpen && (
+        <Suspense fallback={null}>
+          <CorporateAiImportModal
+            isOpen={isAiImportModalOpen}
+            onClose={() => setIsAiImportModalOpen(false)}
+            existingAccounts={corporateAccounts}
+            onConfirmImport={bulkUpsertAccounts}
+            neonBlue={neonBlue}
+          />
+        </Suspense>
+      )}
 
       {/* SALES MODAL */}
       <SalesFormModal 
@@ -1837,7 +1847,58 @@ const Corporate = () => {
         message={deleteConfirm.message}
       />
 
-    </div>
+      {/* AI PARSER MODAL FOR CORPORATE SALES LEDGER */}
+      <AiParserModal
+        isOpen={isSalesAiModalOpen}
+        onClose={() => setIsSalesAiModalOpen(false)}
+        title="AI Parser Transaksi Corporate Sales"
+        subtitle="Unggah Excel/CSV billing statement, foto invoice B2B, atau tempel rekap transaksi perusahaan."
+        endpoint="/api/corporate/parse-sales"
+        placeholderText="Contoh: 2027-02-10 | PT Astra International (C001) | Flight | Sales Rp 120.000.000 | Profit Rp 6.000.000..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildCorporateSalesDraftsFromAi(rawAi, {
+            accounts: corporateAccounts,
+            defaultPeriod: new Date().toISOString().slice(0, 7),
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              Akun: <span style={{ color: 'var(--primary)' }}>{item.accountCode || '-'}</span> • {item.category}
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Tanggal: {item.date} {item.remarks ? `• ${item.remarks}` : ''}
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--success)', fontWeight: '600' }}>
+              Sales: Rp {item.salesAmount.toLocaleString('id-ID')} • Profit: Rp {item.profitAmount.toLocaleString('id-ID')}
+            </div>
+          </div>
+        )}
+        onApplySingle={(item) => {
+          setEditingSales(null);
+          setSalesFormData({
+            date: item.date,
+            accountCode: item.accountCode,
+            category: item.category,
+            salesAmount: String(item.salesAmount || ''),
+            profitAmount: String(item.profitAmount || ''),
+            remarks: item.remarks || ''
+          });
+          setIsSalesModalOpen(true);
+          toast.success('Draft transaksi Corporate Sales dimuat ke formulir.');
+        }}
+        onApplyBatch={async (items) => {
+          const res = await bulkImportSales(items);
+          if (res?.success) {
+            toast.success(`Berhasil menyimpan ${res.count || items.length} transaksi Corporate Sales dari AI!`);
+          } else {
+            throw new Error(res?.error || 'Gagal menyimpan transaksi Corporate Sales.');
+          }
+        }}
+        batchLabel="Simpan Semua Transaksi Sales"
+      />
+    </>
   );
 };
 

@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import TopNav from '../components/TopNav';
 import SlideOverDrawer from '../components/SlideOverDrawer';
 import FloatingBulkBar from '../components/FloatingBulkBar';
 import SkeletonLoader from '../components/SkeletonLoader';
 import WhatsAppQuickMenu from '../components/WhatsAppQuickMenu';
 import DraftBanner from '../components/DraftBanner';
 import ConfirmModal from '../components/ConfirmModal';
+import AiParserModal from '../components/shared/AiParserModal';
+import ArchiveToggleButton from '../components/shared/ArchiveToggleButton';
+import { buildHotelDraftsFromAi } from '../utils/hotelAiParser';
 import { useFormDraft } from '../hooks/useFormDraft';
 import CsvImportUtility from '../components/CsvImportUtility';
 import Pagination from '../components/Pagination';
@@ -21,6 +22,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useDataTable } from '../hooks/useDataTable';
+import { useVirtualTable } from '../hooks/useVirtualTable';
+import { useUrlParamState } from '../hooks/useUrlFilters';
 import {
   Plus,
   Edit2,
@@ -232,7 +235,9 @@ const Hotel = () => {
     deleteHotel,
     bulkUpdateHotelStatus,
     bulkDeleteHotels,
-    bulkImportHotels
+    bulkImportHotels,
+    includeArchive,
+    setIncludeArchive
   } = useHotels();
   const { users } = useUsers();
   const { user } = useAuth();
@@ -274,15 +279,15 @@ const Hotel = () => {
     return false;
   };
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
-  const [activeTab, setActiveTab] = useState(() =>
-    location.state?.openTab === 'database' || location.state?.openId ? 'database' : 'dashboard'
-  );
+  const hotelTabOverride =
+    location.state?.openTab === 'database' || location.state?.openId ? 'database' : undefined;
+  const [activeTab, setActiveTab] = useUrlParamState('tab', 'dashboard', hotelTabOverride);
   const [showImport, setShowImport] = useState(false);
-  const [selectedYear, setSelectedYear] = useState('All');
+  const [showAiParserModal, setShowAiParserModal] = useState(false);
+  const [selectedYear, setSelectedYear] = useUrlParamState('year', 'All');
 
   // Table scope & bulk selection
-  const [tableScope, setTableScope] = useState('all'); // 'all' | 'active' | 'soon' | 'missing_conf' | 'mine' | 'past' | 'cancelled'
+  const [tableScope, setTableScope] = useUrlParamState('scope', 'all'); // 'all' | 'active' | 'soon' | 'missing_conf' | 'mine' | 'past' | 'cancelled'
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Modal & Drawer state
@@ -291,6 +296,7 @@ const Hotel = () => {
   const [isDuplicateMode, setIsDuplicateMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [previewHotelId, setPreviewHotelId] = useState(() => location.state?.openId || null);
 
   // React to deep-link / Quick Create navigation even when already mounted on /hotel
@@ -361,11 +367,6 @@ const Hotel = () => {
     () => hotels.find((h) => h.id === previewHotelId) || null,
     [hotels, previewHotelId]
   );
-
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeMobile = () => {
-    if (window.innerWidth <= 768) setIsSidebarOpen(false);
-  };
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -542,18 +543,23 @@ const Hotel = () => {
     }
   };
 
-  const handleDelete = async (hotel) => {
-    if (!window.confirm(`Delete hotel booking "${hotel.hotelName}"? This cannot be undone.`)) {
-      return;
-    }
-    try {
-      await deleteHotel(hotel.id);
-      if (previewHotelId === hotel.id) setPreviewHotelId(null);
-      setSelectedIds((prev) => prev.filter((item) => item !== hotel.id));
-      toast.success(`Deleted "${hotel.hotelName}".`);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete hotel booking.');
-    }
+  const handleDelete = (hotel) => {
+    setConfirmAction({
+      title: 'Delete Hotel Booking?',
+      message: `Delete hotel booking "${hotel.hotelName}"? This cannot be undone.`,
+      confirmText: 'Delete Booking',
+      onConfirm: async () => {
+        setConfirmAction(null);
+        try {
+          await deleteHotel(hotel.id);
+          if (previewHotelId === hotel.id) setPreviewHotelId(null);
+          setSelectedIds((prev) => prev.filter((item) => item !== hotel.id));
+          toast.success(`Deleted "${hotel.hotelName}".`);
+        } catch (err) {
+          toast.error(err?.message || 'Failed to delete hotel booking.');
+        }
+      }
+    });
   };
 
   const handleBulkStatus = async (targetStatus) => {
@@ -571,21 +577,27 @@ const Hotel = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (!canDelete || selectedIds.length === 0) return;
-    if (!window.confirm(`Permanently delete ${selectedIds.length} selected hotel booking(s)?`)) {
-      return;
-    }
-    try {
-      await bulkDeleteHotels(selectedIds);
-      if (previewHotelId && selectedIds.includes(previewHotelId)) {
-        setPreviewHotelId(null);
+    setConfirmAction({
+      title: `Delete ${selectedIds.length} Hotel Booking(s)?`,
+      message: `Permanently delete ${selectedIds.length} selected hotel booking(s)? This cannot be undone.`,
+      confirmText: 'Delete All Selected',
+      onConfirm: async () => {
+        const idsToDelete = [...selectedIds];
+        setConfirmAction(null);
+        try {
+          await bulkDeleteHotels(idsToDelete);
+          if (previewHotelId && idsToDelete.includes(previewHotelId)) {
+            setPreviewHotelId(null);
+          }
+          toast.success(`Deleted ${idsToDelete.length} hotel booking(s).`);
+          setSelectedIds([]);
+        } catch (err) {
+          toast.error(err?.message || 'Bulk delete failed.');
+        }
       }
-      toast.success(`Deleted ${selectedIds.length} hotel booking(s).`);
-      setSelectedIds([]);
-    } catch (err) {
-      toast.error(err?.message || 'Bulk delete failed.');
-    }
+    });
   };
 
   const handleCsvImport = async (rows) => {
@@ -691,6 +703,8 @@ const Hotel = () => {
     });
   }, [enrichedHotels, tableScope, currentUserName]);
 
+  const [tablePageSize, setTablePageSize] = useState(15);
+
   const {
     sortConfig,
     filters,
@@ -704,7 +718,24 @@ const Hotel = () => {
     setCurrentPage,
     totalItems,
     itemsPerPage
-  } = useDataTable(scopedHotels, { key: 'checkIn', direction: 'desc' }, 10);
+  } = useDataTable(scopedHotels, { key: 'checkIn', direction: 'desc' }, tablePageSize);
+
+  const {
+    scrollRef: tableScrollRef,
+    isVirtualized,
+    virtualItems,
+    paddingTop,
+    paddingBottom
+  } = useVirtualTable({
+    count: paginatedData.length,
+    estimateSize: 60,
+    overscan: 8,
+    threshold: 40
+  });
+
+  const visibleHotels = isVirtualized
+    ? virtualItems.map((vi) => paginatedData[vi.index]).filter(Boolean)
+    : paginatedData;
 
   // Compute full filtered list (unpaginated) so ExportMenu exports the active filtered table
   const exportableTableData = useMemo(() => {
@@ -932,19 +963,8 @@ const Hotel = () => {
   };
 
   return (
-    <div className="app-container fade-in">
-      <Sidebar isOpen={isSidebarOpen} closeMobile={closeMobile} />
-
-      <div
-        className={`overlay ${isSidebarOpen ? '' : 'hidden'}`}
-        onClick={closeMobile}
-      />
-
-      <div className="main-content">
-        <TopNav toggleSidebar={toggleSidebar} />
-
-        <div className="content-area">
-          <div className="page-container">
+    <>
+      <div className="page-container fade-in">
             {/* Page Header */}
             <BiPageHeader
               eyebrow="PROPERTY & ROOMING OPERATIONS"
@@ -952,6 +972,21 @@ const Hotel = () => {
               subtitle="Track property stays, room configurations, bedbank suppliers, confirmation numbers, and live guest portals."
               actions={
                 <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowAiParserModal(true)}
+                    style={{
+                      borderColor: 'var(--border-glow)',
+                      background: 'var(--primary-soft)',
+                      color: 'var(--primary)',
+                      fontSize: '0.82rem',
+                      padding: '0.5rem 0.9rem'
+                    }}
+                  >
+                    <Sparkles size={15} /> AI Auto-Fill (Voucher / Email)
+                  </button>
+
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -1081,6 +1116,12 @@ const Hotel = () => {
                     })}
                   </div>
                 )}
+
+                <ArchiveToggleButton
+                  compact
+                  includeArchive={includeArchive}
+                  onToggle={() => setIncludeArchive((prev) => !prev)}
+                />
 
                 <ExportMenu
                   data={activeTab === 'database' ? exportableTableData : enrichedHotels}
@@ -2082,7 +2123,11 @@ const Hotel = () => {
                   <SkeletonLoader type="table" />
                 ) : (
                 <div className="card" style={{ padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: '14px', border: '1px solid var(--border)', boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.25)' }}>
-                  <div className="table-sticky-wrapper desktop-table-view">
+                  <div
+                    ref={tableScrollRef}
+                    className="table-sticky-wrapper desktop-table-view"
+                    style={isVirtualized ? { maxHeight: '640px', overflowY: 'auto' } : undefined}
+                  >
                     <table className="data-table" style={{ width: '100%', minWidth: '1100px' }}>
                       <thead
                         style={{
@@ -2201,7 +2246,12 @@ const Hotel = () => {
                       </thead>
 
                       <tbody>
-                        {paginatedData.map((h) => {
+                        {isVirtualized && paddingTop > 0 && (
+                          <tr>
+                            <td colSpan="10" style={{ height: `${paddingTop}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+                        {visibleHotels.map((h) => {
                           const statusMeta = getStatusMeta(h.status, isLight);
                           const isSelected = selectedIds.includes(h.id);
                           const isCancelled = isCancelledHotel(h.status);
@@ -2506,6 +2556,12 @@ const Hotel = () => {
                           );
                         })}
 
+                        {isVirtualized && paddingBottom > 0 && (
+                          <tr>
+                            <td colSpan="10" style={{ height: `${paddingBottom}px`, padding: 0, border: 'none' }} />
+                          </tr>
+                        )}
+
                         {hotels.length === 0 && (
                           <tr>
                             <td colSpan="10" style={{ textAlign: 'center', padding: '2.75rem 1.5rem', color: 'var(--text-muted)' }}>
@@ -2627,6 +2683,10 @@ const Hotel = () => {
                     onPageChange={setCurrentPage}
                     totalItems={totalItems}
                     itemsPerPage={itemsPerPage}
+                    onItemsPerPageChange={(nextSize) => {
+                      setTablePageSize(nextSize);
+                      setCurrentPage(1);
+                    }}
                   />
 
                   <FloatingBulkBar
@@ -2679,8 +2739,6 @@ const Hotel = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
 
       {/* ADD / EDIT / DUPLICATE HOTEL BOOKING MODAL */}
@@ -3552,7 +3610,66 @@ const Hotel = () => {
         onConfirm={handleCloseModal}
         onCancel={() => setShowConfirmClose(false)}
       />
-    </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmText={confirmAction?.confirmText || 'Delete'}
+        cancelText="Cancel"
+        confirmVariant="danger"
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <AiParserModal
+        isOpen={showAiParserModal}
+        onClose={() => setShowAiParserModal(false)}
+        title="AI Auto-Fill Reservasi Hotel"
+        subtitle="Unggah PDF/foto voucher hotel (Agoda, Booking.com, Traveloka, MG) atau tempel konfirmasi email."
+        endpoint="/api/hotels/parse-voucher"
+        staffList={activeStaff}
+        placeholderText="Contoh: Hotel Gracery Shinjuku | Check-in: 20 Dec 2026 | Check-out: 24 Dec 2026 | Conf #: AGD-991827 | Guests: Mr Budi Santoso..."
+        normalizeResult={(rawAi, { fileName }) =>
+          buildHotelDraftsFromAi(rawAi, {
+            activeStaff,
+            defaultStaffName,
+            fileName
+          })
+        }
+        renderItemSummary={(item) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {item.hotelName} {item.region ? `• ${item.region}` : ''}
+            </div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              Tamu: {item.guestList || '-'} • Kamar: {item.roomType || '-'}
+            </div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--primary)', fontWeight: '600' }}>
+              {item.checkIn || '?'} s/d {item.checkOut || '?'}
+              {item.confirmationNumber ? ` • Conf #${item.confirmationNumber}` : ''}
+              {item.supplierName ? ` • ${item.supplierName}` : ''}
+            </div>
+          </div>
+        )}
+        onApplySingle={(draft) => {
+          setEditingHotel(null);
+          setIsDuplicateMode(false);
+          setFormData({ ...buildEmptyForm(''), ...draft });
+          setCountrySearch(draft.region || '');
+          setIsModalOpen(true);
+          toast.success('Draft voucher hotel dimasukkan ke formulir.');
+        }}
+        onApplyBatch={async (items) => {
+          const count = await bulkImportHotels(items, defaultStaffName);
+          if (count > 0) {
+            toast.success(`Berhasil mengimpor ${count} reservasi hotel dengan AI!`);
+            setActiveTab('database');
+          }
+        }}
+        batchLabel="Simpan Semua Reservasi"
+      />
+    </>
   );
 };
 
