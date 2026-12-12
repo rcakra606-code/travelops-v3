@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../context/SettingsContext';
 import { supabase } from '../supabaseClient';
+import { validatePasswordAgainstPolicy } from '../utils/passwordPolicy';
 import ModalPortal from './shared/ModalPortal';
 
 const ForcePasswordChange = () => {
   const { user, setUser } = useAuth();
+  const { settings } = useSettings();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -16,8 +19,9 @@ const ForcePasswordChange = () => {
     e.preventDefault();
     setError('');
 
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    const policyCheck = validatePasswordAgainstPolicy(newPassword, settings);
+    if (!policyCheck.valid) {
+      setError(policyCheck.error);
       return;
     }
 

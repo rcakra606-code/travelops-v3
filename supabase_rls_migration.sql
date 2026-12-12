@@ -30,8 +30,9 @@ CREATE POLICY "Allow authenticated full access to hotels" ON travelops_hotels FO
 CREATE POLICY "Allow authenticated full access to documents" ON travelops_documents FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 CREATE POLICY "Allow authenticated full access to telecoms" ON travelops_telecoms FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 CREATE POLICY "Allow authenticated full access to cashouts" ON travelops_cashouts FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
-CREATE POLICY "Allow authenticated full access to settings" ON travelops_settings FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
-CREATE POLICY "Allow public read access to settings" ON travelops_settings FOR SELECT USING (true);
+-- travelops_settings: authenticated read only (secrets live in server-only travelops_email_secrets)
+CREATE POLICY "Allow authenticated read settings" ON travelops_settings FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL AND setting_key <> 'smtp_secrets');
+CREATE POLICY "Allow authenticated full access to settings" ON travelops_settings FOR ALL TO authenticated USING (auth.uid() IS NOT NULL AND setting_key <> 'smtp_secrets') WITH CHECK (auth.uid() IS NOT NULL AND setting_key <> 'smtp_secrets');
 CREATE POLICY "Allow authenticated full access to travelops_sales" ON travelops_sales FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 CREATE POLICY "Allow authenticated full access to travelops_corporate_accounts" ON travelops_corporate_accounts FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 CREATE POLICY "Allow authenticated full access to travelops_corporate_sales" ON travelops_corporate_sales FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);

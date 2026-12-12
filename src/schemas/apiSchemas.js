@@ -60,6 +60,19 @@ export const sendEmailSchema = z.object({
     .nullable()
 });
 
+export const updateEmailSettingsSchema = z.object({
+  host: z.string().trim().min(1, 'SMTP Host is required.').max(255),
+  port: z.coerce.number().int().min(1).max(65535),
+  user: z.string().trim().max(255).optional().default(''),
+  pass: z.string().max(500).optional(),
+  senderName: z.string().trim().max(255).optional().default('TravelOps System'),
+  clearPass: z.boolean().optional().default(false)
+});
+
+export const revokeOtherSessionsSchema = z.object({
+  currentSessionId: z.string().trim().max(255).optional()
+});
+
 export const copilotChatSchema = z.object({
   message: z
     .string()
@@ -133,14 +146,17 @@ export const parseFlightReservationSchema = z
     textInput: z.string().max(25000).optional(),
     fileBase64: z.string().optional(),
     mimeType: z.string().max(100).optional(),
-    fileName: z.string().max(255).optional()
+    fileName: z.string().max(255).optional(),
+    language: z.enum(['id', 'en']).optional()
   })
   .refine(
     (data) =>
       Boolean(data.textInput && data.textInput.trim().length > 0) ||
       Boolean(data.fileBase64 && data.fileBase64.trim().length > 10),
-    { message: 'Masukkan teks reservasi atau unggah screenshot/PDF terlebih dahulu.' }
+    { message: 'Masukkan teks atau unggah screenshot/PDF terlebih dahulu.' }
   );
+
+export const parseCruiseBrochureSchema = parseFlightReservationSchema;
 
 export const cruiseGuideAuditSchema = z.object({
   mode: z.enum(['brand', 'ship']).default('brand'),

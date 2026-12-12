@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
-  Eye, Edit2, Trash2, ArrowUpDown, X, Search, Copy, RotateCcw,
+  Eye, Edit2, Trash2, ArrowUpDown, ArrowUp, ArrowDown, X, Search, Copy, RotateCcw,
   Calendar, User, DollarSign, Plane, Share2, Lock, Clock, Users,
   CheckCircle2, AlertCircle, FileText, Edit3, FileSpreadsheet, ExternalLink,
   Building2, Filter
@@ -18,6 +18,12 @@ import {
   getLeadPaxLabel,
   buildPaxSearchBlob
 } from '../../utils/tourHelpers';
+import {
+  formatDateShortLabel,
+  getSearchableDateStrings,
+  matchesTourDateFilter,
+  parseDateSortTimestamp
+} from '../../utils/dateHelpers';
 import { useDataTable } from '../../hooks/useDataTable';
 import { useVirtualTable } from '../../hooks/useVirtualTable';
 import Pagination from '../Pagination';
@@ -28,6 +34,9 @@ import FloatingBulkBar from '../FloatingBulkBar';
 import SkeletonLoader from '../SkeletonLoader';
 import WhatsAppQuickMenu from '../WhatsAppQuickMenu';
 import TourSettlementModal from './TourSettlementModal';
+import TravelDateFilterPopover from './TravelDateFilterPopover';
+
+const EMPTY_DATE_FILTER = { exactDate: '', query: '', includeOngoing: false };
 
 const DatabaseTable = ({
   onEdit,
@@ -86,18 +95,28 @@ const DatabaseTable = ({
       };
     }
   });
+  const [dateFilter, setDateFilter] = useState(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(filterStorageKey) || 'null');
+      return saved?.dateFilter
+        ? { ...EMPTY_DATE_FILTER, ...saved.dateFilter }
+        : EMPTY_DATE_FILTER;
+    } catch {
+      return EMPTY_DATE_FILTER;
+    }
+  });
 
   useEffect(() => {
     if (customData) return;
     try {
       sessionStorage.setItem(
         filterStorageKey,
-        JSON.stringify({ scope, searchQuery, quickChips })
+        JSON.stringify({ scope, searchQuery, quickChips, dateFilter })
       );
     } catch {
       // ignore
     }
-  }, [filterStorageKey, scope, searchQuery, quickChips, customData]);
+  }, [filterStorageKey, scope, searchQuery, quickChips, dateFilter, customData]);
 
   const toggleQuickChip = (key) => {
     setQuickChips((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -283,8 +302,8 @@ const DatabaseTable = ({
     return counts;
   }, [allFlatTours, currentUserName]);
 
-  // Apply Scope + Quick Filter Chips + Unified Search
-  const scopedAndSearchedTours = useMemo(() => {
+  // Apply Scope + Quick Filter Chips + Unified Search (before column Travel Date filter)
+  const baseFilteredTours = useMemo(() => {
     let list = allFlatTours;
 
     if (!customData) {
@@ -314,14 +333,13 @@ const DatabaseTable = ({
       list = list.filter((t) => !t.isCancelled && t.tourType === 'Series' && !t.claimMdr);
     }
     if (quickChips.onlyDepartingSoon) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const now = new Date();
+      const todayUtcMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
       list = list.filter((t) => {
         if (t.isCancelled || !t.departureDate) return false;
-        const dep = new Date(t.departureDate);
-        if (Number.isNaN(dep.getTime())) return false;
-        dep.setHours(0, 0, 0, 0);
-        const diff = Math.ceil((dep - today) / (1000 * 60 * 60 * 24));
+        const depMs = parseDateSortTimestamp(t.departureDate);
+        if (depMs === null) return false;
+        const diff = Math.ceil((depMs - todayUtcMs) / 86_400_000);
         return diff >= 0 && diff <= 14;
       });
     }
@@ -341,7 +359,9 @@ const DatabaseTable = ({
           t.staffName,
           t.status,
           t.leadPaxName,
-          t.paxSearchBlob
+          t.paxSearchBlob,
+          ...getSearchableDateStrings(t.departureDate),
+          ...getSearchableDateStrings(t.returnDate)
         ]
           .filter(Boolean)
           .some((field) => String(field).toLowerCase().includes(q))
@@ -351,13 +371,20 @@ const DatabaseTable = ({
     return list;
   }, [allFlatTours, customData, scope, quickChips, searchQuery, currentUserName]);
 
+  const scopedAndSearchedTours = useMemo(
+    () => baseFilteredTours.filter((t) => matchesTourDateFilter(t, dateFilter)),
+    [baseFilteredTours, dateFilter]
+  );
+
   const [pageSize, setPageSize] = useState(10);
   const effectivePageSize =
     pageSize === 'all' ? Math.max(scopedAndSearchedTours.length, 10) : Number(pageSize) || 10;
 
   const {
+    sortConfig,
     filters,
     handleSort,
+    setColumnSort,
     handleFilterChange,
     paginatedData,
     currentPage,
@@ -389,14 +416,23 @@ const DatabaseTable = ({
     [allFlatTours, viewingTourId]
   );
 
+  const handleDateFilterChange = (nextDateFilter) => {
+    setDateFilter({ ...EMPTY_DATE_FILTER, ...nextDateFilter });
+    setCurrentPage(1);
+    setSelectedIds(new Set());
+  };
+
   const hasQuickChipsActive = Object.values(quickChips).some(Boolean);
+  const hasDateFilterActive = Boolean(dateFilter.exactDate || dateFilter.query.trim());
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
     hasQuickChipsActive ||
+    hasDateFilterActive ||
     Object.values(filters).some((v) => Boolean(v && String(v).trim()));
 
   const handleResetFilters = () => {
     setSearchQuery('');
+    setDateFilter(EMPTY_DATE_FILTER);
     setQuickChips({
       onlyMine: false,
       onlyBalanceDue: false,
@@ -1043,7 +1079,7 @@ const DatabaseTable = ({
       </div>
 
       {/* Active Filter Pills Bar */}
-      {(searchQuery || (scope !== 'active' && !customData) || (tourTypeFilter && tourTypeFilter !== 'All')) && (
+      {(searchQuery || hasDateFilterActive || (scope !== 'active' && !customData) || (tourTypeFilter && tourTypeFilter !== 'All')) && (
         <div className="flex items-center gap-2 flex-wrap text-xs pt-1">
           <span className="text-text-muted text-[11px] font-semibold">Filter Aktif:</span>
 
@@ -1055,6 +1091,24 @@ const DatabaseTable = ({
                 onClick={() => setSearchQuery('')}
                 className="hover:opacity-75 cursor-pointer p-0 bg-transparent border-none text-current inline-flex items-center"
                 title="Hapus pencarian"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          )}
+
+          {hasDateFilterActive && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 font-medium">
+              Travel Dates:{' '}
+              {dateFilter.exactDate ? formatDateShortLabel(dateFilter.exactDate) : ''}
+              {dateFilter.exactDate && dateFilter.query.trim() ? ' · ' : ''}
+              {dateFilter.query.trim() ? `"${dateFilter.query.trim()}"` : ''}
+              {dateFilter.includeOngoing ? ' (termasuk berlangsung)' : ''}
+              <button
+                type="button"
+                onClick={() => handleDateFilterChange(EMPTY_DATE_FILTER)}
+                className="hover:opacity-75 cursor-pointer p-0 bg-transparent border-none text-current inline-flex items-center"
+                title="Hapus filter tanggal"
               >
                 <X size={12} />
               </button>
@@ -1085,6 +1139,7 @@ const DatabaseTable = ({
             type="button"
             onClick={() => {
               setSearchQuery('');
+              handleDateFilterChange(EMPTY_DATE_FILTER);
               handleScopeSwitch('active');
             }}
             className="text-xs text-text-muted hover:text-danger cursor-pointer ml-1 underline bg-transparent border-none p-0"
@@ -1315,15 +1370,41 @@ const DatabaseTable = ({
                   </div>
                 </th>
 
-                <th style={{ width: '140px', minWidth: '140px', whiteSpace: 'nowrap' }}>
+                <th style={{ width: '155px', minWidth: '155px', whiteSpace: 'nowrap' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                     <div
-                      style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', userSelect: 'none' }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        color: sortConfig.key === 'departureDate' ? 'var(--primary)' : 'inherit'
+                      }}
                       onClick={() => handleSort('departureDate')}
+                      title="Urutkan Travel Dates berdasarkan Tanggal, Bulan & Tahun"
                     >
-                      Travel Dates <ArrowUpDown size={12} style={{ marginLeft: '0.35rem', opacity: 0.7 }} />
+                      Travel Dates
+                      {sortConfig.key === 'departureDate' ? (
+                        sortConfig.direction === 'asc' ? (
+                          <ArrowUp size={12} style={{ marginLeft: '0.35rem' }} />
+                        ) : (
+                          <ArrowDown size={12} style={{ marginLeft: '0.35rem' }} />
+                        )
+                      ) : (
+                        <ArrowUpDown size={12} style={{ marginLeft: '0.35rem', opacity: 0.7 }} />
+                      )}
                     </div>
-                    <div style={{ height: '25px' }} />
+                    <TravelDateFilterPopover
+                      tours={baseFilteredTours}
+                      dateFilter={dateFilter}
+                      onChangeDateFilter={handleDateFilterChange}
+                      sortConfig={sortConfig}
+                      onSortDirection={(dir) => {
+                        setColumnSort('departureDate', dir);
+                        setCurrentPage(1);
+                      }}
+                      isLight={isLight}
+                    />
                   </div>
                 </th>
 

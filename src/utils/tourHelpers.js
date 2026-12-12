@@ -1,3 +1,5 @@
+import { formatDateShortLabel, normalizeDateToIso } from './dateHelpers.js';
+
 export const createEmptyPax = (seedOffset = 0) => ({
   id: `pax-${Date.now()}-${seedOffset}-${Math.random().toString(36).slice(2, 6)}`,
   title: 'Mr',
@@ -112,9 +114,9 @@ export const computeFinancialsFromPax = (paxList = [], currentFinancials = {}, t
 
 export const getTripDurationInfo = (departureDate, returnDate) => {
   if (!departureDate || !returnDate) return null;
-  const depClean = String(departureDate).trim().slice(0, 10);
-  const retClean = String(returnDate).trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(depClean) || !/^\d{4}-\d{2}-\d{2}$/.test(retClean)) return null;
+  const depClean = normalizeDateToIso(departureDate);
+  const retClean = normalizeDateToIso(returnDate);
+  if (!depClean || !retClean) return null;
 
   const dep = new Date(`${depClean}T00:00:00`);
   const ret = new Date(`${retClean}T00:00:00`);
@@ -140,14 +142,7 @@ export const getTripDurationInfo = (departureDate, returnDate) => {
   };
 };
 
-export const formatShortDate = (dateStr) => {
-  if (!dateStr) return '-';
-  const clean = String(dateStr).trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return String(dateStr);
-  const d = new Date(`${clean}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return String(dateStr);
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
+export const formatShortDate = (dateStr) => formatDateShortLabel(dateStr);
 
 export const getLeadPaxLabel = (paxInfo = []) => {
   if (!Array.isArray(paxInfo) || paxInfo.length === 0) return '';

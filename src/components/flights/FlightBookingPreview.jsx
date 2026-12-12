@@ -3,20 +3,62 @@ import {
   computeEnrichedSegments,
   summarizeAirlinesFromSegments,
   getActivePassengers,
-  formatDateWithDayId,
-  formatDateShortId,
+  formatDateWithDay,
+  formatDateShort,
   formatNumberWithCommas,
   buildTimeLimitText,
   buildBaggageText,
   buildChangePolicyText,
   buildRefundPolicyText,
   buildFlightConfirmationWhatsAppText,
-  DEFAULT_PASSPORT_CLAUSE
+  getPassportClause,
+  normalizeFlightLanguage
 } from '../../utils/flightBookingHelpers';
 
+const PREVIEW_COPY = {
+  id: {
+    waTitle: 'Preview Teks WhatsApp / Chat Customer',
+    waSubtitle: 'Siap salin & kirim',
+    docTitle: 'KONFIRMASI PEMESANAN TIKET PESAWAT',
+    docSubtitle: 'FLIGHT RESERVATION & TICKETING CONFIRMATION',
+    paxNameCol: 'Nama Penumpang (Sesuai Paspor)',
+    paxCatCol: 'Kategori',
+    noPax: 'Belum ada penumpang',
+    paxTypes: { ADT: 'Dewasa (ADT)', CHD: 'Anak (CHD)', INF: 'Bayi (INF)' },
+    noSegments: 'Belum ada jadwal penerbangan. Parse reservasi atau tambahkan segmen di sebelah kiri.',
+    dateTba: 'Tanggal TBA',
+    transitLine: (airport, duration) => `Transit di ${airport} selama ${duration}`,
+    priceHeading: 'HARGA TIKET',
+    adultLabel: 'Dewasa (Adult)',
+    childLabel: 'Anak (Child)',
+    infantLabel: 'Bayi (Infant)',
+    termsHeading: 'KETENTUAN & SYARAT TIKET'
+  },
+  en: {
+    waTitle: 'WhatsApp / Customer Chat Text Preview',
+    waSubtitle: 'Ready to copy & send',
+    docTitle: 'FLIGHT TICKET RESERVATION CONFIRMATION',
+    docSubtitle: 'OFFICIAL FLIGHT ITINERARY & TICKETING SUMMARY',
+    paxNameCol: 'Passenger Name (As per Passport)',
+    paxCatCol: 'Category',
+    noPax: 'No passengers added yet',
+    paxTypes: { ADT: 'Adult (ADT)', CHD: 'Child (CHD)', INF: 'Infant (INF)' },
+    noSegments: 'No flight schedule yet. Parse a reservation or add a segment on the left.',
+    dateTba: 'Date TBA',
+    transitLine: (airport, duration) => `Transit at ${airport} for ${duration}`,
+    priceHeading: 'TICKET FARE (PER PAX)',
+    adultLabel: 'Adult',
+    childLabel: 'Child',
+    infantLabel: 'Infant',
+    termsHeading: 'TERMS & CONDITIONS'
+  }
+};
+
 const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) => {
+  const lang = normalizeFlightLanguage(form.language);
+  const copy = PREVIEW_COPY[lang];
   const activePax = getActivePassengers(form.passengers);
-  const enrichedSegments = computeEnrichedSegments(form.segments);
+  const enrichedSegments = computeEnrichedSegments(form.segments, lang);
   const airlinesSummary =
     String(form.airlinesLabel || '').trim() || summarizeAirlinesFromSegments(enrichedSegments) || '-';
 
@@ -32,7 +74,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
     buildBaggageText(form),
     buildChangePolicyText(form),
     buildRefundPolicyText(form),
-    DEFAULT_PASSPORT_CLAUSE,
+    getPassportClause(lang),
     ...(String(form.extraNotes || '').trim() ? [String(form.extraNotes).trim()] : [])
   ];
 
@@ -64,9 +106,9 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
               fontWeight: 700
             }}
           >
-            <span>Preview Teks WhatsApp / Chat Customer</span>
+            <span>{copy.waTitle}</span>
             <span style={{ fontSize: '0.7rem', opacity: 0.85, fontWeight: 500 }}>
-              Siap salin &amp; kirim
+              {copy.waSubtitle}
             </span>
           </div>
           <pre
@@ -120,10 +162,10 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
             >
               <div>
                 <div style={{ fontSize: '16px', fontWeight: 800, letterSpacing: '0.02em' }}>
-                  KONFIRMASI PEMESANAN TIKET PESAWAT
+                  {copy.docTitle}
                 </div>
                 <div style={{ fontSize: '10px', color: '#bae6fd', marginTop: '3px', letterSpacing: '0.06em' }}>
-                  FLIGHT RESERVATION &amp; TICKETING CONFIRMATION
+                  {copy.docSubtitle}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -206,15 +248,15 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                   <thead>
                     <tr style={{ background: '#0f172a', color: '#ffffff' }}>
                       <th style={{ padding: '6px 8px', width: '38px', textAlign: 'center', border: '1px solid #0f172a' }}>No</th>
-                      <th style={{ padding: '6px 10px', textAlign: 'left', border: '1px solid #0f172a' }}>Nama Penumpang (Sesuai Paspor)</th>
-                      <th style={{ padding: '6px 10px', width: '110px', textAlign: 'left', border: '1px solid #0f172a' }}>Kategori</th>
+                      <th style={{ padding: '6px 10px', textAlign: 'left', border: '1px solid #0f172a' }}>{copy.paxNameCol}</th>
+                      <th style={{ padding: '6px 10px', width: '110px', textAlign: 'left', border: '1px solid #0f172a' }}>{copy.paxCatCol}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {activePax.length === 0 ? (
                       <tr>
                         <td colSpan={3} style={{ padding: '8px', textAlign: 'center', color: '#64748b', border: '1px solid #cbd5e1' }}>
-                          Belum ada penumpang
+                          {copy.noPax}
                         </td>
                       </tr>
                     ) : (
@@ -227,7 +269,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                             {p.title} {p.fullName}
                           </td>
                           <td style={{ padding: '5.5px 10px', border: '1px solid #cbd5e1', color: '#475569' }}>
-                            {p.paxType === 'CHD' ? 'Anak (CHD)' : p.paxType === 'INF' ? 'Bayi (INF)' : 'Dewasa (ADT)'}
+                            {copy.paxTypes[p.paxType] || copy.paxTypes.ADT}
                           </td>
                         </tr>
                       ))
@@ -256,7 +298,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
 
                 {enrichedSegments.length === 0 ? (
                   <div style={{ padding: '12px', border: '1px dashed #cbd5e1', borderRadius: '8px', textAlign: 'center', color: '#64748b' }}>
-                    Belum ada jadwal penerbangan. Parse reservasi atau tambahkan segmen di sebelah kiri.
+                    {copy.noSegments}
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -314,7 +356,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                               )}
                             </div>
                             <span style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>
-                              {seg.departureDate ? formatDateWithDayId(seg.departureDate) : 'Tanggal TBA'}
+                              {seg.departureDate ? formatDateWithDay(seg.departureDate, lang) : copy.dateTba}
                             </span>
                           </div>
 
@@ -368,7 +410,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                                     }}
                                   >
                                     {seg.arrivalDayOffset > 0 ? `+${seg.arrivalDayOffset}` : seg.arrivalDayOffset}
-                                    {seg.arrivalDate ? ` (${formatDateShortId(seg.arrivalDate)})` : ''}
+                                    {seg.arrivalDate ? ` (${formatDateShort(seg.arrivalDate, lang)})` : ''}
                                   </span>
                                 )}
                               </div>
@@ -429,7 +471,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                               }}
                             >
                               <Clock size={11} />
-                              Transit di {seg.transitAirportDetail} selama {seg.transitAfterLabel}
+                              {copy.transitLine(seg.transitAirportDetail, seg.transitAfterLabel)}
                             </span>
                           </div>
                         )}
@@ -442,14 +484,14 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
               {/* Pricing Table */}
               <div>
                 <div style={{ fontSize: '11px', fontWeight: 800, color: '#0f172a', marginBottom: '6px', letterSpacing: '0.03em' }}>
-                  HARGA TIKET
+                  {copy.priceHeading}
                 </div>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
                   <tbody>
                     {(adultPrice || !hasAnyPrice) && (
                       <tr>
                         <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 600, width: '40%' }}>
-                          Dewasa (Adult)
+                          {copy.adultLabel}
                         </td>
                         <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 800, textAlign: 'right', fontFamily: 'monospace' }}>
                           {adultPrice ? `IDR ${adultPrice} / Pax` : 'IDR .................... / Pax'}
@@ -459,7 +501,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                     {(childPrice || !hasAnyPrice) && (
                       <tr>
                         <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 600 }}>
-                          Anak (Child)
+                          {copy.childLabel}
                         </td>
                         <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 800, textAlign: 'right', fontFamily: 'monospace' }}>
                           {childPrice ? `IDR ${childPrice} / Pax` : 'IDR .................... / Pax'}
@@ -469,7 +511,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                     {(infantPrice || !hasAnyPrice) && (
                       <tr>
                         <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 600 }}>
-                          Bayi (Infant)
+                          {copy.infantLabel}
                         </td>
                         <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 800, textAlign: 'right', fontFamily: 'monospace' }}>
                           {infantPrice ? `IDR ${infantPrice} / Pax` : 'IDR .................... / Pax'}
@@ -501,7 +543,7 @@ const FlightBookingPreview = ({ form, viewMode = 'whatsapp', isLight = false }) 
                   }}
                 >
                   <CheckCircle2 size={13} color="#047857" />
-                  <span>KETENTUAN &amp; SYARAT TIKET</span>
+                  <span>{copy.termsHeading}</span>
                 </div>
                 <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: '#1e293b' }}>
                   {terms.map((t, i) => (

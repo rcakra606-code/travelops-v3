@@ -4,6 +4,23 @@ import { logSystemAction } from '../utils/logger';
 
 const AuthContext = createContext();
 
+async function hashSessionToken(rawToken) {
+  if (!rawToken) return '';
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.subtle) {
+      const encoded = new TextEncoder().encode(rawToken);
+      const digest = await window.crypto.subtle.digest('SHA-256', encoded);
+      const hex = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      return `sha256:${hex.slice(0, 24)}`;
+    }
+  } catch {
+    // Fallback if subtle crypto unavailable
+  }
+  return 'redacted';
+}
+
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);
 
@@ -115,23 +132,22 @@ export const AuthProvider = ({ children }) => {
         
         let ip = 'Unknown';
         try {
-          // Fallback to local dev server if relative fetch fails depending on setup
-          const baseUrl = window.location.origin.includes('localhost:5173') ? 'http://localhost:3000' : '';
-          const res = await fetch(`${baseUrl}/api/client-info`);
+          const res = await fetch('/api/client-info');
           const ipData = await res.json();
           ip = ipData.ip;
         } catch (e) {
           console.warn('Could not fetch client IP', e);
         }
 
-        // Generate unique local session tracking ID
+        // Generate unique local session tracking ID & hash token fingerprint (never store raw JWTs in DB)
         const sessionId = crypto.randomUUID();
         localStorage.setItem('travelops_session_id', sessionId);
+        const tokenFingerprint = await hashSessionToken(authData.session?.access_token);
 
         await supabase.from('user_sessions').insert([{
           id: sessionId,
           user_id: data.id,
-          session_token: authData.session?.access_token || '',
+          session_token: tokenFingerprint,
           device: result.device.model || result.device.vendor || 'Desktop PC',
           os: `${result.os.name || 'Unknown OS'} ${result.os.version || ''}`.trim(),
           browser: `${result.browser.name || 'Unknown Browser'} ${result.browser.version || ''}`.trim(),
@@ -206,11 +222,39 @@ export const AuthProvider = ({ children }) => {
     return true;
   };
 
-  const forceLogoutAll = async () => {
-    return {
-      success: false,
-      message: 'Force logout will be managed via Supabase Admin Dashboard in V4.1'
-    };
+  const forceLogoutAll = async (currentSessionId = '') => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) {
+        return { success: false, message: 'No active session token available.' };
+      }
+
+      const res = await fetch('/api/auth/revoke-other-sessions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ currentSessionId: currentSessionId || undefined })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: data.error || 'Failed to revoke other active sessions.'
+        };
+      }
+      return {
+        success: true,
+        message: data.message || 'All other active sessions have been revoked.'
+      };
+    } catch (err) {
+      return {
+        success: false,
+        message: err?.message || 'Network error while revoking sessions.'
+      };
+    }
   };
 
   return (

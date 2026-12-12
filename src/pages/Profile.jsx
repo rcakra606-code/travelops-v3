@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import ConfirmModal from '../components/ConfirmModal';
 import { useAuth } from '../context/AuthContext';
 import { useUsers } from '../context/UserContext';
+import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
+import { validatePasswordAgainstPolicy } from '../utils/passwordPolicy';
 import { useTours } from '../context/TourContext';
 import { useSales } from '../context/SalesContext';
 import { useOvertimes } from '../context/OvertimeContext';
@@ -26,8 +28,9 @@ const AVATAR_GRADIENTS = [
 ];
 
 const Profile = () => {
-  const { user, setUser } = useAuth();
+  const { user, setUser, forceLogoutAll } = useAuth();
   const { updateUser } = useUsers();
+  const { settings } = useSettings();
   const { toast } = useToast();
   const { theme } = useTheme();
   const navigate = useNavigate();
@@ -134,12 +137,15 @@ const Profile = () => {
     setSecurityData(prev => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const passwordChecks = useMemo(() => ({
-    length: securityData.newPassword.length >= 8,
-    capitalSmall: /[a-z]/.test(securityData.newPassword) && /[A-Z]/.test(securityData.newPassword),
-    number: /[0-9]/.test(securityData.newPassword),
-    symbol: /[^a-zA-Z0-9]/.test(securityData.newPassword)
-  }), [securityData.newPassword]);
+  const passwordChecks = useMemo(() => {
+    const minLen = Math.min(64, Math.max(6, Number(settings?.passwordMinLength) || 8));
+    return {
+      length: securityData.newPassword.length >= minLen,
+      capitalSmall: /[a-z]/.test(securityData.newPassword) && /[A-Z]/.test(securityData.newPassword),
+      number: /[0-9]/.test(securityData.newPassword),
+      symbol: /[^a-zA-Z0-9]/.test(securityData.newPassword)
+    };
+  }, [securityData.newPassword, settings?.passwordMinLength]);
 
   const handleSecuritySave = async (e) => {
     e.preventDefault();
@@ -147,8 +153,9 @@ const Profile = () => {
       toast.warning('Please enter a new password.');
       return;
     }
-    if (!passwordChecks.length) {
-      toast.warning('Password must be at least 8 characters long.');
+    const policyCheck = validatePasswordAgainstPolicy(securityData.newPassword, settings);
+    if (!policyCheck.valid) {
+      toast.warning(policyCheck.error);
       return;
     }
     if (securityData.newPassword !== securityData.confirmPassword) {
@@ -164,12 +171,13 @@ const Profile = () => {
       });
       if (authError) throw authError;
 
-      // 2. Clear mustChangePassword flag via UserContext
+      // 2. Clear must_change_password flag on user's own profile row (RLS allows self update on non-privileged columns)
       if (user?.id) {
-        await updateUser(user.id, {
-          password: securityData.newPassword,
-          mustChangePassword: false
-        });
+        const { error: dbErr } = await supabase
+          .from('travelops_users')
+          .update({ must_change_password: false })
+          .eq('id', user.id);
+        if (dbErr) throw dbErr;
         if (setUser) {
           setUser(prev => ({ ...prev, mustChangePassword: false }));
         }
@@ -249,12 +257,10 @@ const Profile = () => {
   const performRevokeAllOtherSessions = async () => {
     setShowRevokeAllConfirm(false);
     try {
-      let query = supabase.from('user_sessions').delete().eq('user_id', user.id);
-      if (currentSessionId) {
-        query = query.neq('id', currentSessionId);
+      const res = await forceLogoutAll(currentSessionId);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to revoke sessions');
       }
-      const { error } = await query;
-      if (error) throw error;
 
       if (currentSessionId) {
         setActiveSessions(prev => prev.filter(s => s.id === currentSessionId));

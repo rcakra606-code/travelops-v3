@@ -5,6 +5,7 @@ import {
   sendEmailSchema,
   copilotChatSchema,
   generateDestinationSchema,
+  parseFlightReservationSchema,
   validateBody
 } from './apiSchemas.js';
 
@@ -71,4 +72,19 @@ test('validateBody Express middleware responds 400 with structured issues on fai
   assert.equal(statusCode, 400);
   assert.equal(jsonPayload.success, false);
   assert.ok(Array.isArray(jsonPayload.issues) && jsonPayload.issues.length > 0);
+});
+
+test('parseFlightReservationSchema preserves optional id/en language and rejects invalid language codes', () => {
+  const enResult = parseFlightReservationSchema.safeParse({
+    textInput: '1 BR 238 S 25NOV CGKTPE 1440 2100',
+    language: 'en'
+  });
+  assert.equal(enResult.success, true);
+  assert.equal(enResult.data.language, 'en');
+
+  const invalidLang = parseFlightReservationSchema.safeParse({
+    textInput: '1 BR 238 S 25NOV CGKTPE 1440 2100',
+    language: 'fr'
+  });
+  assert.equal(invalidLang.success, false);
 });

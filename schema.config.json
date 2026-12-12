@@ -252,6 +252,16 @@
       "updated_by": "TEXT NOT NULL DEFAULT 'System Seed'",
       "created_at": "TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
       "updated_at": "TIMESTAMP WITH TIME ZONE DEFAULT NOW()"
+    },
+    "travelops_email_secrets": {
+      "id": "TEXT PRIMARY KEY DEFAULT 'smtp'",
+      "smtp_host": "TEXT NOT NULL DEFAULT 'smtp.gmail.com'",
+      "smtp_port": "INTEGER NOT NULL DEFAULT 587",
+      "smtp_user": "TEXT NOT NULL DEFAULT ''",
+      "smtp_pass": "TEXT NOT NULL DEFAULT ''",
+      "smtp_sender_name": "TEXT NOT NULL DEFAULT 'TravelOps System'",
+      "updated_by": "TEXT NOT NULL DEFAULT 'System'",
+      "updated_at": "TIMESTAMP WITH TIME ZONE DEFAULT NOW()"
     }
   }
 }

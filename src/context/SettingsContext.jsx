@@ -21,9 +21,15 @@ const DEFAULT_SETTINGS = {
   smtpHost: 'smtp.gmail.com',
   smtpPort: 587,
   smtpUser: '',
-  smtpPass: '',
   smtpSenderName: 'TravelOps System',
   notificationEmail: ''
+};
+
+const stripSecretFields = (obj) => {
+  if (!obj || typeof obj !== 'object') return obj;
+  const safe = { ...obj };
+  delete safe.smtpPass;
+  return safe;
 };
 
 const fetchDbSettings = async () => {
@@ -37,7 +43,7 @@ const fetchDbSettings = async () => {
     console.warn('Could not load settings from database:', error.message);
     return null;
   }
-  return data?.setting_value || null;
+  return stripSecretFields(data?.setting_value) || null;
 };
 
 export const SettingsProvider = ({ children }) => {
@@ -72,7 +78,7 @@ export const SettingsProvider = ({ children }) => {
 
   const updateSettings = async (newSettings) => {
     try {
-      const merged = { ...settings, ...newSettings };
+      const merged = stripSecretFields({ ...settings, ...newSettings });
       const { error } = await supabase
         .from('travelops_settings')
         .upsert({ 

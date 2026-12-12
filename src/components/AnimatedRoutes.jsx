@@ -14,6 +14,7 @@ const Settings = lazy(() => import('../pages/Settings'));
 const ToursManager = lazy(() => import('../pages/ToursManager'));
 const TourRegistrationForm = lazy(() => import('../pages/TourRegistrationForm'));
 const FlightBookingForm = lazy(() => import('../pages/FlightBookingForm'));
+const CruiseBrochureForm = lazy(() => import('../pages/CruiseBrochureForm'));
 const UserManager = lazy(() => import('../pages/UserManager'));
 const Profile = lazy(() => import('../pages/Profile'));
 const SalesInput = lazy(() => import('../pages/SalesInput'));
@@ -111,6 +112,7 @@ const AnimatedRoutes = () => {
           <Route path="/tours" element={<ProtectedRoute><PageWrapper><ToursManager /></PageWrapper></ProtectedRoute>} />
           <Route path="/tour-registration-form" element={<ProtectedRoute><PageWrapper><TourRegistrationForm /></PageWrapper></ProtectedRoute>} />
           <Route path="/flight-booking-form" element={<ProtectedRoute><PageWrapper><FlightBookingForm /></PageWrapper></ProtectedRoute>} />
+          <Route path="/cruise-brochure-builder" element={<ProtectedRoute><PageWrapper><CruiseBrochureForm /></PageWrapper></ProtectedRoute>} />
           <Route path="/knowledge" element={<ProtectedRoute><PageWrapper><KnowledgeBase /></PageWrapper></ProtectedRoute>} />
           <Route path="/users" element={<ProtectedRoute><RoleRoute allowedRoles={['Admin']}><PageWrapper><UserManager /></PageWrapper></RoleRoute></ProtectedRoute>} />
           <Route path="/sales" element={<ProtectedRoute><PageWrapper><SalesInput /></PageWrapper></ProtectedRoute>} />

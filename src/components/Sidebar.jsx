@@ -10,7 +10,7 @@ import {
   LayoutDashboard, Calendar, Users, Map, Settings, X, Phone,
   FileText, Ship, Building, Clock, TrendingUp, Briefcase,
   ChevronDown, ChevronRight, BarChart2, UserCheck, Compass, ExternalLink,
-  PanelLeftClose, PanelLeftOpen, WifiOff, ClipboardList, PieChart, Plane
+  PanelLeftClose, PanelLeftOpen, WifiOff, ClipboardList, PieChart, Plane, BookOpen
 } from 'lucide-react';
 
 const SidebarNavItem = ({
@@ -95,7 +95,8 @@ const Sidebar = ({ isOpen, closeMobile }) => {
 
   const [openGroups, setOpenGroups] = useState(() => ({
     operations: true,
-    analytics: ['/sales', '/corporate', '/productivity', '/overtime', '/staff-performance'].includes(location.pathname)
+    builders: true,
+    analytics: ['/executive-bi', '/sales', '/corporate', '/productivity', '/overtime', '/staff-performance'].includes(location.pathname)
   }));
 
   const showMiniPopup = useCallback(
@@ -198,7 +199,6 @@ const Sidebar = ({ isOpen, closeMobile }) => {
 
   const overviewItems = [
     { name: 'Beranda', path: '/', icon: <LayoutDashboard size={17} /> },
-    { name: 'Executive BI', path: '/executive-bi', icon: <PieChart size={17} /> },
     { name: 'Kalender Trip', path: '/calendar', icon: <Calendar size={17} /> }
   ];
 
@@ -210,8 +210,6 @@ const Sidebar = ({ isOpen, closeMobile }) => {
       badge: badges.tourUrgent,
       badgeTone: 'urgent'
     },
-    { name: 'Form Pendaftaran Tour', path: '/tour-registration-form', icon: <ClipboardList size={16} /> },
-    { name: 'Form Pemesanan Tiket', path: '/flight-booking-form', icon: <Plane size={16} /> },
     { name: 'Reservasi Hotel', path: '/hotel', icon: <Building size={16} /> },
     { name: 'Pelayaran Cruise', path: '/cruise', icon: <Ship size={16} /> },
     {
@@ -224,7 +222,14 @@ const Sidebar = ({ isOpen, closeMobile }) => {
     { name: 'SIM, eSIM & WiFi', path: '/telecom', icon: <Phone size={16} /> }
   ];
 
+  const builderItems = [
+    { name: 'Form Pendaftaran Tour', path: '/tour-registration-form', icon: <ClipboardList size={16} /> },
+    { name: 'Form Pemesanan Tiket', path: '/flight-booking-form', icon: <Plane size={16} /> },
+    { name: 'Cruise Brochure Builder', path: '/cruise-brochure-builder', icon: <BookOpen size={16} /> }
+  ];
+
   const analyticsItems = [
+    { name: 'Executive BI', path: '/executive-bi', icon: <PieChart size={16} /> },
     { name: 'Penjualan & Target', path: '/sales', icon: <TrendingUp size={16} /> },
     { name: 'Klien Korporasi', path: '/corporate', icon: <Briefcase size={16} /> },
     { name: 'Produktivitas & P&L', path: '/productivity', icon: <BarChart2 size={16} /> },
@@ -260,6 +265,40 @@ const Sidebar = ({ isOpen, closeMobile }) => {
       showMiniPopup={showMiniPopup}
       hideMiniPopup={hideMiniPopup}
     />
+  );
+
+  const renderCollapsibleGroup = (groupKey, title, items) => (
+    <div style={{ marginBottom: '0.55rem' }}>
+      <button
+        type="button"
+        className="sidebar-category-title sidebar-group-toggle"
+        aria-expanded={openGroups[groupKey]}
+        onClick={() => toggleGroup(groupKey)}
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0.42rem 0.75rem 0.3rem',
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer'
+        }}
+      >
+        <span>{title}</span>
+        {openGroups[groupKey] ? (
+          <ChevronDown size={13} color="var(--text-subtle)" />
+        ) : (
+          <ChevronRight size={13} color="var(--text-subtle)" />
+        )}
+      </button>
+
+      {(openGroups[groupKey] || isMiniRail) && (
+        <div className="sub-menu fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '0.08rem' }}>
+          {items.map((item) => renderNavItem(item, title))}
+        </div>
+      )}
+    </div>
   );
 
   return (
@@ -404,71 +443,14 @@ const Sidebar = ({ isOpen, closeMobile }) => {
           {overviewItems.map((item) => renderNavItem(item, 'Workspace'))}
         </div>
 
-        {/* OPERATIONS SECTION (Single Collapsible Section Header — No Double Heading) */}
-        <div style={{ marginBottom: '0.55rem' }}>
-          <button
-            type="button"
-            className="sidebar-category-title sidebar-group-toggle"
-            aria-expanded={openGroups.operations}
-            onClick={() => toggleGroup('operations')}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0.42rem 0.75rem 0.3rem',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer'
-            }}
-          >
-            <span>Layanan Tamu</span>
-            {openGroups.operations ? (
-              <ChevronDown size={13} color="var(--text-subtle)" />
-            ) : (
-              <ChevronRight size={13} color="var(--text-subtle)" />
-            )}
-          </button>
+        {/* OPERATIONS SECTION */}
+        {renderCollapsibleGroup('operations', 'Layanan Tamu', operationsItems)}
 
-          {(openGroups.operations || isMiniRail) && (
-            <div className="sub-menu fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '0.08rem' }}>
-              {operationsItems.map((item) => renderNavItem(item, 'Layanan Tamu'))}
-            </div>
-          )}
-        </div>
+        {/* AI FORM & BROCHURE BUILDERS SECTION */}
+        {renderCollapsibleGroup('builders', 'AI Builder & Form', builderItems)}
 
-        {/* ANALYTICS SECTION (Single Collapsible Section Header) */}
-        <div style={{ marginBottom: '0.55rem' }}>
-          <button
-            type="button"
-            className="sidebar-category-title sidebar-group-toggle"
-            aria-expanded={openGroups.analytics}
-            onClick={() => toggleGroup('analytics')}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0.42rem 0.75rem 0.3rem',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer'
-            }}
-          >
-            <span>Laporan &amp; Tim</span>
-            {openGroups.analytics ? (
-              <ChevronDown size={13} color="var(--text-subtle)" />
-            ) : (
-              <ChevronRight size={13} color="var(--text-subtle)" />
-            )}
-          </button>
-
-          {(openGroups.analytics || isMiniRail) && (
-            <div className="sub-menu fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '0.08rem' }}>
-              {analyticsItems.map((item) => renderNavItem(item, 'Laporan & Tim'))}
-            </div>
-          )}
-        </div>
+        {/* ANALYTICS SECTION */}
+        {renderCollapsibleGroup('analytics', 'Laporan & Tim', analyticsItems)}
 
         {/* KNOWLEDGE SECTION */}
         <div style={{ marginBottom: '0.65rem' }}>

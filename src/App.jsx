@@ -44,16 +44,16 @@ const composeProviders = (...providers) => {
     );
 };
 
-// Base application providers needed globally (theme, settings, auth, toast notifications)
+// Base application providers needed globally (theme, auth, toast notifications)
 const BaseProviders = composeProviders(
   ThemeProvider,
-  SettingsProvider,
   AuthProvider,
   ToastProvider
 );
 
-// Operational Domain Data Providers
+// Operational & Workspace Data Providers (mounted only after login)
 const DataProviderStack = composeProviders(
+  SettingsProvider,
   UserProvider,
   TourProvider,
   KnowledgeProvider,
@@ -143,13 +143,16 @@ const AuthenticatedWorkspace = ({ showShortcuts, setShowShortcuts }) => {
 
   return (
     <DataProviderStack key={user.id}>
-      <ReminderEngine />
-      <CommandPalette />
-      <KeyboardShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
-      <AiCopilot />
-      <NetworkStatusBanner />
-      <ToastNotification />
-      <AnimatedRoutes />
+      <AutoLogout>
+        <ForcePasswordChange />
+        <ReminderEngine />
+        <CommandPalette />
+        <KeyboardShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
+        <AiCopilot />
+        <NetworkStatusBanner />
+        <ToastNotification />
+        <AnimatedRoutes />
+      </AutoLogout>
     </DataProviderStack>
   );
 };
@@ -211,13 +214,10 @@ function App() {
         <QueryClientProvider client={queryClient}>
           <BaseProviders>
             <Router>
-              <AutoLogout>
-                <ForcePasswordChange />
-                <AuthenticatedWorkspace
-                  showShortcuts={showShortcuts}
-                  setShowShortcuts={setShowShortcuts}
-                />
-              </AutoLogout>
+              <AuthenticatedWorkspace
+                showShortcuts={showShortcuts}
+                setShowShortcuts={setShowShortcuts}
+              />
             </Router>
           </BaseProviders>
         </QueryClientProvider>

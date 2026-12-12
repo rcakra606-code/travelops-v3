@@ -52,27 +52,31 @@ export async function syncDatabase() {
         
         // Enable RLS
         await client.query(`ALTER TABLE public."${tableName}" ENABLE ROW LEVEL SECURITY;`);
-        
-        const SENSITIVE_TABLES = [
-          'travelops_users',
-          'travelops_logs',
-          'travelops_settings',
-          'travelops_sales',
-          'travelops_corporate_accounts',
-          'travelops_corporate_sales',
-          'travelops_overtimes',
-          'travelops_productivity'
-        ];
-        const isSensitive = SENSITIVE_TABLES.includes(tableName);
 
-        // Grant permissions complying with Supabase PostgREST requirements
-        if (!isSensitive) {
+        const PUBLIC_READ_TABLES = new Set([
+          'travelops_dest_countries',
+          'travelops_dest_cities',
+          'travelops_dest_objects',
+          'travelops_tour_routes',
+          'travelops_cruise_guides'
+        ]);
+        const SERVER_ONLY_TABLES = new Set(['travelops_email_secrets']);
+
+        await client.query(`REVOKE ALL ON public."${tableName}" FROM anon;`);
+        await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON public."${tableName}" TO service_role;`);
+
+        if (SERVER_ONLY_TABLES.has(tableName)) {
+          await client.query(`REVOKE ALL ON public."${tableName}" FROM authenticated;`);
+          console.log(`✅ Auto-Schema Sync: Server-only table ${tableName} created with strict service_role access.`);
+          continue;
+        }
+
+        // Only public Knowledge Base / Cruise Sales Guide catalogs allow anonymous read
+        if (PUBLIC_READ_TABLES.has(tableName)) {
           await client.query(`GRANT SELECT ON public."${tableName}" TO anon;`);
           await client.query(`CREATE POLICY "Allow public read access to ${tableName}" ON public."${tableName}" FOR SELECT TO anon USING (true);`);
         }
         await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON public."${tableName}" TO authenticated;`);
-        await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON public."${tableName}" TO service_role;`);
-        
         await client.query(`CREATE POLICY "Allow authenticated full access to ${tableName}" ON public."${tableName}" FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);`);
         
         console.log(`✅ Auto-Schema Sync: Table ${tableName} created and permissions granted successfully!`);

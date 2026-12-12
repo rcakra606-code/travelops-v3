@@ -17,13 +17,17 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export function validateFlightReservationPayload(body = {}) {
+  const language = body.language === 'en' ? 'en' : 'id';
   const textInput = typeof body.textInput === 'string' ? body.textInput.trim() : '';
   const hasFile = Boolean(body.fileBase64 && String(body.fileBase64).trim().length > 10);
 
   if (!textInput && !hasFile) {
     return {
       valid: false,
-      error: 'Masukkan teks reservasi atau unggah / tempel (Ctrl+V) screenshot atau PDF terlebih dahulu.'
+      error:
+        language === 'en'
+          ? 'Please enter reservation text or upload / paste (Ctrl+V) a screenshot or PDF first.'
+          : 'Masukkan teks reservasi atau unggah / tempel (Ctrl+V) screenshot atau PDF terlebih dahulu.'
     };
   }
 
@@ -46,7 +50,10 @@ export function validateFlightReservationPayload(body = {}) {
     if (!ALLOWED_MIME_TYPES.has(normalizedMime)) {
       return {
         valid: false,
-        error: `Format file "${normalizedMime}" tidak didukung. Gunakan PDF, PNG, JPG, atau WEBP.`
+        error:
+          language === 'en'
+            ? `Unsupported file format "${normalizedMime}". Please use PDF, PNG, JPG, or WEBP.`
+            : `Format file "${normalizedMime}" tidak didukung. Gunakan PDF, PNG, JPG, atau WEBP.`
       };
     }
 
@@ -54,7 +61,10 @@ export function validateFlightReservationPayload(body = {}) {
     if (estimatedBytes > MAX_FILE_BYTES) {
       return {
         valid: false,
-        error: 'Ukuran file terlalu besar (maksimal 10 MB).'
+        error:
+          language === 'en'
+            ? 'File size is too large (maximum 10 MB).'
+            : 'Ukuran file terlalu besar (maksimal 10 MB).'
       };
     }
   }
@@ -65,14 +75,24 @@ export function validateFlightReservationPayload(body = {}) {
     hasFile,
     cleanBase64,
     mimeType: normalizedMime,
-    fileName: String(body.fileName || '').slice(0, 200)
+    fileName: String(body.fileName || '').slice(0, 200),
+    language
   };
 }
 
-export function buildFlightReservationPrompt({ textInput = '', currentYear = new Date().getFullYear() } = {}) {
+export function buildFlightReservationPrompt({
+  textInput = '',
+  currentYear = new Date().getFullYear(),
+  language = 'id'
+} = {}) {
+  const isEnglish = language === 'en';
   const textSection = textInput
     ? `\nRAW RESERVATION TEXT PROVIDED BY AGENT:\n"""\n${textInput.slice(0, 18000)}\n"""\n`
     : '';
+
+  const summaryInstruction = isEnglish
+    ? 'Concise summary of the extracted reservation in natural English'
+    : 'Ringkasan singkat hasil parsing dalam bahasa Indonesia';
 
   return `You are an expert airline ticketing & GDS (Galileo, Amadeus, Sabre, Abacus, Travelport) reservation parser for an Indonesian travel agency (Dwidayatour).
 
@@ -141,6 +161,6 @@ RETURN STRICT JSON ONLY matching this exact schema (no markdown, no explanation)
   ],
   "baggageNote": "",
   "timeLimitNote": "",
-  "summary": "Ringkasan singkat hasil parsing dalam bahasa Indonesia"
+  "summary": "${summaryInstruction}"
 }`;
 }

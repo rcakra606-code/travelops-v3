@@ -9,14 +9,19 @@ import {
   buildFlightReservationPrompt
 } from './flightReservationPrompt.js';
 import {
+  DEFAULT_PASSPORT_CLAUSE_EN,
   parseGdsTextFallback,
   computeEnrichedSegments,
   summarizeAirlinesFromSegments,
+  formatDateShort,
+  formatDateWithDay,
+  formatTransitDuration,
   buildBaggageText,
   buildChangePolicyText,
   buildRefundPolicyText,
   buildTimeLimitText,
-  buildFlightConfirmationWhatsAppText
+  buildFlightConfirmationWhatsAppText,
+  buildFlightConfirmationEmailDraft
 } from './flightBookingHelpers.js';
 
 const SAMPLE_EVA_AIR_GDS = `
@@ -170,4 +175,112 @@ test('flight reservation payload validator accepts text, image, or PDF and rejec
   const prompt = buildFlightReservationPrompt({ textInput: SAMPLE_EVA_AIR_GDS, currentYear: 2026 });
   assert.match(prompt, /arrivalDayOffset/);
   assert.match(prompt, /BR 238/);
+
+  const promptEn = buildFlightReservationPrompt({
+    textInput: SAMPLE_EVA_AIR_GDS,
+    currentYear: 2026,
+    language: 'en'
+  });
+  assert.match(promptEn, /in natural English/);
+  assert.equal(validateFlightReservationPayload({ textInput: SAMPLE_EVA_AIR_GDS, language: 'en' }).language, 'en');
+  assert.match(validateFlightReservationPayload({ language: 'en' }).error, /Please enter reservation text/);
+});
+
+test('English flight confirmation output formats dates, transit duration, dinihari alert, policies, WhatsApp & email drafts', () => {
+  assert.equal(formatTransitDuration(150, 'en'), '2 hours 30 minutes');
+  assert.equal(formatTransitDuration(61, 'en'), '1 hour 1 minute');
+  assert.equal(formatDateShort('2026-12-10', 'en'), '10 Dec 2026');
+  assert.equal(formatDateWithDay('2026-11-25', 'en'), 'Wednesday, 25 Nov 2026');
+
+  const earlyEn = computeEnrichedSegments(
+    [
+      {
+        airlineCode: 'SQ',
+        flightNumber: '951',
+        departureDate: '2026-01-12',
+        originCode: 'CGK',
+        destinationCode: 'SIN',
+        departureTime: '00:35',
+        arrivalTime: '03:20'
+      }
+    ],
+    'en'
+  );
+  assert.equal(earlyEn[0].showDinihariNotice, true);
+  assert.equal(
+    earlyEn[0].dinihariNoticeText,
+    'Check in at airport on 11 Jan 2026 night (1 day prior to departure)'
+  );
+
+  assert.equal(
+    buildTimeLimitText({
+      language: 'en',
+      timeLimitDate: '2026-11-20',
+      timeLimitTime: '15:00',
+      timeLimitTz: 'WIB'
+    }),
+    'Payment / ticketing time limit before 20NOV26 at 15:00 WIB'
+  );
+  assert.equal(
+    buildBaggageText({
+      language: 'en',
+      baggageConcept: 'piece',
+      baggagePieces: '2',
+      baggageWeightPerPiece: '23'
+    }),
+    'Checked baggage 2 pcs (23 Kg each)'
+  );
+  assert.equal(
+    buildChangePolicyText({
+      language: 'en',
+      isNonChangeable: false,
+      changePenaltyCurrency: 'USD',
+      changePenaltyAmount: '150'
+    }),
+    'Ticket changes permitted with a penalty of USD 150, excluding applicable fare difference and taxes'
+  );
+  assert.equal(
+    buildRefundPolicyText({ language: 'en', isNonRefundable: true }),
+    'Ticket is non-refundable'
+  );
+
+  const parsedEn = parseGdsTextFallback(SAMPLE_EVA_AIR_GDS, new Date(Date.UTC(2026, 9, 1)), 'en');
+  assert.equal(parsedEn.summary, 'GDS parser detected 4 flight segment(s) and 2 passenger(s).');
+
+  const enForm = {
+    language: 'en',
+    agentBookingCode: 'AGT88X',
+    airlinesBookingCode: 'BR99KQ',
+    passengers: parsedEn.passengers,
+    segments: parsedEn.segments,
+    priceAdult: '18500000',
+    baggageConcept: 'weight',
+    baggageWeightKg: '30',
+    timeLimitDate: '2026-11-20',
+    timeLimitTime: '15:00',
+    isNonChangeable: false,
+    changePenaltyCurrency: 'USD',
+    changePenaltyAmount: '150',
+    isNonRefundable: true
+  };
+
+  const waTextEn = buildFlightConfirmationWhatsAppText(enForm);
+  assert.ok(
+    waTextEn.startsWith(
+      'Please carefully review your flight ticket reservation details below. If all details are accurate, please reply with *CONFIRM*\n\n*FLIGHT TICKET RESERVATION CONFIRMATION*'
+    )
+  );
+  assert.match(waTextEn, /Wednesday, 25 Nov 2026/);
+  assert.match(waTextEn, /Depart 14:40 - Arrive 21:00/);
+  assert.match(waTextEn, /Transit at Taipei \(TPE\) for \*2 hours 30 minutes\*/);
+  assert.match(waTextEn, /\(\+2, 10 Dec 2026\)/);
+  assert.match(waTextEn, /\*Price :\*/);
+  assert.match(waTextEn, /• Adult\s+: IDR 18,500,000 \/Pax/);
+  assert.match(waTextEn, /\*Terms & Conditions :\*/);
+  assert.match(waTextEn, /Checked baggage 30 Kg/);
+  assert.match(waTextEn, /Ticket is non-refundable/);
+  assert.ok(waTextEn.includes(DEFAULT_PASSPORT_CLAUSE_EN));
+
+  const emailEn = buildFlightConfirmationEmailDraft(enForm);
+  assert.ok(emailEn.subject.startsWith('Flight Ticket Reservation Confirmation - BR99KQ'));
 });

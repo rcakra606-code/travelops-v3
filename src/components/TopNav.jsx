@@ -136,8 +136,9 @@ const TopNav = ({ toggleSidebar: propToggleSidebar }) => {
     if (p === '/') return [{ section: 'Workspace', page: 'Beranda Operasional' }];
     if (p === '/calendar') return [{ section: 'Workspace', page: 'Kalender Perjalanan' }];
     if (p === '/tours') return [{ section: 'Layanan Tamu', page: 'Tour & Perjalanan' }];
-    if (p === '/tour-registration-form') return [{ section: 'Layanan Tamu', page: 'Form Pendaftaran Tour' }];
-    if (p === '/flight-booking-form') return [{ section: 'Layanan Tamu', page: 'Form Pemesanan Tiket' }];
+    if (p === '/tour-registration-form') return [{ section: 'AI Builder & Form', page: 'Form Pendaftaran Tour' }];
+    if (p === '/flight-booking-form') return [{ section: 'AI Builder & Form', page: 'Form Pemesanan Tiket' }];
+    if (p === '/cruise-brochure-builder') return [{ section: 'AI Builder & Form', page: 'Cruise Brochure Builder' }];
     if (p === '/knowledge') return [{ section: 'Referensi', page: 'Panduan & Knowledge Base' }];
     if (p === '/hotel') return [{ section: 'Layanan Tamu', page: 'Reservasi Hotel' }];
     if (p === '/cruise') return [{ section: 'Layanan Tamu', page: 'Pelayaran Cruise' }];
@@ -145,10 +146,10 @@ const TopNav = ({ toggleSidebar: propToggleSidebar }) => {
     if (p === '/documents') return [{ section: 'Layanan Tamu', page: 'Visa & Dokumen' }];
     if (p === '/telecom') return [{ section: 'Layanan Tamu', page: 'SIM, eSIM & WiFi' }];
     if (p === '/sales') return [{ section: 'Laporan & Tim', page: 'Penjualan & Target' }];
-    if (p === '/executive-bi') return [{ section: 'Workspace', page: 'Executive BI Analytics' }];
+    if (p === '/executive-bi') return [{ section: 'Laporan & Tim', page: 'Executive BI Analytics' }];
     if (p === '/productivity') return [{ section: 'Laporan & Tim', page: 'Produktivitas & P&L' }];
     if (p === '/corporate') return [{ section: 'Laporan & Tim', page: 'Klien Korporasi' }];
-    if (p === '/overtime') return [{ section: 'Tim', page: 'Log Lembur Tim' }];
+    if (p === '/overtime') return [{ section: 'Laporan & Tim', page: 'Log Lembur Tim' }];
     if (p === '/staff-performance') return [{ section: 'Laporan & Tim', page: 'Performa Konsultan' }];
     if (p === '/users') return [{ section: 'Admin', page: 'Tim & Hak Akses' }];
     if (p === '/settings') return [{ section: 'Admin', page: 'Pengaturan Sistem' }];
@@ -545,6 +546,7 @@ const TopNav = ({ toggleSidebar: propToggleSidebar }) => {
                 { label: 'Booking Tour Baru', icon: <Plane size={14} />, path: '/tours' },
                 { label: 'Form Pendaftaran Tour (PDF)', icon: <ClipboardList size={14} />, path: '/tour-registration-form' },
                 { label: 'Form Pemesanan Tiket (AI)', icon: <Plane size={14} />, path: '/flight-booking-form' },
+                { label: 'Cruise Brochure Builder (PDF)', icon: <Anchor size={14} />, path: '/cruise-brochure-builder' },
                 { label: 'Visa & Dokumen', icon: <FileText size={14} />, path: '/documents' },
                 { label: 'Reservasi Hotel', icon: <Building size={14} />, path: '/hotel' },
                 { label: 'Pelayaran Cruise', icon: <Anchor size={14} />, path: '/cruise' },

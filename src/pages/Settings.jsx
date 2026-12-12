@@ -74,19 +74,21 @@ const Settings = () => {
     smtpHost: settings.smtpHost || 'smtp.gmail.com',
     smtpPort: settings.smtpPort || 587,
     smtpUser: settings.smtpUser || '',
-    smtpPass: settings.smtpPass || '',
+    smtpPass: '',
     smtpSenderName: settings.smtpSenderName || 'TravelOps System',
     notificationEmail: settings.notificationEmail || ''
   });
 
   const [isSaving, setIsSaving] = useState(false);
   const [showSmtpPass, setShowSmtpPass] = useState(false);
+  const [emailMeta, setEmailMeta] = useState({ hasSmtpPass: false, mailerStatus: null });
 
   // Sync settings when loaded without triggering cascading render effects
   const [prevSettings, setPrevSettings] = useState(settings);
   if (settings && settings !== prevSettings) {
     setPrevSettings(settings);
-    setFormData({
+    setFormData((prev) => ({
+      ...prev,
       idleTimeout: settings.idleTimeout || 15,
       enableReminders: settings.enableReminders ?? true,
       companyName: settings.companyName || 'TravelOps Inc.',
@@ -101,10 +103,10 @@ const Settings = () => {
       smtpHost: settings.smtpHost || 'smtp.gmail.com',
       smtpPort: settings.smtpPort || 587,
       smtpUser: settings.smtpUser || '',
-      smtpPass: settings.smtpPass || '',
+      smtpPass: '',
       smtpSenderName: settings.smtpSenderName || 'TravelOps System',
       notificationEmail: settings.notificationEmail || ''
-    });
+    }));
   }
 
   // Database Connection Health State
@@ -223,10 +225,38 @@ const Settings = () => {
     }
   }, [user]);
 
+  const loadEmailMeta = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) return;
+      const res = await fetch('/api/admin/email-settings', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
+        setEmailMeta({
+          hasSmtpPass: Boolean(json.data.hasSmtpPass),
+          mailerStatus: json.data.mailerStatus || null
+        });
+        setFormData((prev) => ({
+          ...prev,
+          smtpHost: json.data.host || prev.smtpHost,
+          smtpPort: Number(json.data.port) || prev.smtpPort,
+          smtpUser: json.data.user || prev.smtpUser,
+          smtpSenderName: json.data.senderName || prev.smtpSenderName
+        }));
+      }
+    } catch {
+      // Ignore if backend server is offline in pure frontend preview
+    }
+  }, []);
+
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
     if (newTab === 'logs') loadLogs();
     if (newTab === 'security') loadSessions();
+    if (newTab === 'smtp') loadEmailMeta();
     if (newTab === 'database' && pingStatus.latency === null) runDatabasePing();
   };
 
@@ -333,15 +363,46 @@ const Settings = () => {
     if (e) e.preventDefault();
     try {
       setIsSaving(true);
+      const { smtpPass, ...restForm } = formData;
       const payload = {
-        ...formData,
-        idleTimeout: Number(formData.idleTimeout) || 15,
-        passwordMinLength: Number(formData.passwordMinLength) || 8,
-        lockoutThreshold: Number(formData.lockoutThreshold) || 5,
-        logRetentionDays: Number(formData.logRetentionDays) || 30
+        ...restForm,
+        idleTimeout: Number(restForm.idleTimeout) || 15,
+        passwordMinLength: Number(restForm.passwordMinLength) || 8,
+        lockoutThreshold: Number(restForm.lockoutThreshold) || 5,
+        logRetentionDays: Number(restForm.logRetentionDays) || 30
       };
 
       await updateSettings(payload);
+
+      // Persist SMTP config (and optional new password) directly into server-only secret store
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        const emailRes = await fetch('/api/admin/email-settings', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({
+            host: payload.smtpHost || 'smtp.gmail.com',
+            port: Number(payload.smtpPort) || 587,
+            user: payload.smtpUser || '',
+            pass: smtpPass && smtpPass.trim() ? smtpPass.trim() : undefined,
+            senderName: payload.smtpSenderName || 'TravelOps System'
+          })
+        });
+        const emailJson = await emailRes.json().catch(() => ({}));
+        if (emailRes.ok && emailJson.success && emailJson.data) {
+          setEmailMeta({
+            hasSmtpPass: Boolean(emailJson.data.hasSmtpPass),
+            mailerStatus: emailJson.data.mailerStatus || null
+          });
+          setFormData((prev) => ({ ...prev, smtpPass: '' }));
+        } else if (smtpPass && smtpPass.trim()) {
+          throw new Error(emailJson.error || 'Failed updating server SMTP secret.');
+        }
+      }
+
       await reloadSettings();
       toast.success('System settings & preferences updated successfully');
       logSystemAction(user, 'Settings Updated', 'Global workspace preferences & security configuration saved.');
@@ -366,13 +427,16 @@ const Settings = () => {
     const host = formData.smtpHost || settings.smtpHost || 'smtp.gmail.com';
     const port = Number(formData.smtpPort || settings.smtpPort || 587);
     const userEmail = formData.smtpUser || settings.smtpUser;
-    const userPass = formData.smtpPass || settings.smtpPass;
+    const draftPass = formData.smtpPass?.trim() || '';
     const senderName = formData.smtpSenderName || settings.smtpSenderName || 'TravelOps System';
+    const hasServerMailer = Boolean(
+      emailMeta.hasSmtpPass || emailMeta.mailerStatus?.resendConfigured || emailMeta.mailerStatus?.smtpConfigured
+    );
 
-    if (!userEmail || !userPass) {
+    if (!draftPass && !hasServerMailer) {
       setTestEmailStatus('error');
-      setTestEmailFeedback('Please configure SMTP Username (email) and Password / App Password above before dispatching a test.');
-      toast.warning('SMTP credentials incomplete.');
+      setTestEmailFeedback('Please configure SMTP Password or server Resend/SMTP env credentials before dispatching a test.');
+      toast.warning('Email provider credentials incomplete.');
       return;
     }
 
@@ -394,22 +458,18 @@ const Settings = () => {
         body: JSON.stringify({
           to: testEmailTarget,
           subject: 'TravelOps SMTP Server Verification',
-          text: `TravelOps Automated Dispatch Verification\n\nThis confirms your SMTP server is actively connected and dispatching.\n\nServer: ${host}:${port}\nSender: ${senderName} <${userEmail}>\nRecipient: ${testEmailTarget}\nTimestamp: ${new Date().toLocaleString()}`,
+          text: `TravelOps Automated Dispatch Verification\n\nThis confirms your SMTP server is actively connected and dispatching.\n\nServer: ${host}:${port}\nSender: ${senderName} <${userEmail || 'server-env'}>\nRecipient: ${testEmailTarget}\nTimestamp: ${new Date().toLocaleString()}`,
           html: buildTestVerificationEmailHtml({
             host,
             port,
             senderName,
-            userEmail,
+            userEmail: userEmail || senderName,
             recipient: testEmailTarget,
             appUrl: typeof window !== 'undefined' ? window.location.origin : ''
           }),
-          smtpConfig: {
-            host,
-            port,
-            user: userEmail,
-            pass: userPass,
-            senderName
-          }
+          smtpConfig: draftPass
+            ? { host, port, user: userEmail, pass: draftPass, senderName }
+            : { host, port, user: userEmail, senderName }
         })
       });
 
@@ -639,7 +699,7 @@ const Settings = () => {
     const host = formData.smtpHost || settings.smtpHost || 'smtp.gmail.com';
     const port = Number(formData.smtpPort || settings.smtpPort || 587);
     const userEmail = formData.smtpUser || settings.smtpUser;
-    const userPass = formData.smtpPass || settings.smtpPass;
+    const draftPass = formData.smtpPass?.trim() || '';
     const senderName = formData.smtpSenderName || settings.smtpSenderName || 'TravelOps System';
     const targetRecipient = customReminderEmail || formData.notificationEmail || settings.notificationEmail || user?.email || userEmail;
 
@@ -653,7 +713,7 @@ const Settings = () => {
     let emailSent = false;
     let dispatchMessage = '';
 
-    if (totalDetected > 0 && targetRecipient && userEmail && userPass) {
+    if (totalDetected > 0 && targetRecipient) {
       try {
         const {
           data: { session }
@@ -721,7 +781,9 @@ const Settings = () => {
             text: `TravelOps Operations Digest\n\n${totalDetected} action items detected. Please check dashboard.`,
             html: emailHtml,
             category: 'operations_digest',
-            smtpConfig: { host, port, user: userEmail, pass: userPass, senderName }
+            smtpConfig: draftPass
+              ? { host, port, user: userEmail, pass: draftPass, senderName }
+              : { host, port, user: userEmail, senderName }
           })
         });
 
@@ -795,9 +857,10 @@ const Settings = () => {
       variant: 'danger',
       action: async () => {
         try {
-          forceLogoutAll();
-          if (user) {
-            await supabase.from('user_sessions').delete().eq('user_id', user.id).neq('id', localStorage.getItem('travelops_session_id') || '');
+          const currentSessionId = localStorage.getItem('travelops_session_id') || '';
+          const res = await forceLogoutAll(currentSessionId);
+          if (!res?.success) {
+            throw new Error(res?.message || 'Failed to revoke other active sessions');
           }
           await loadSessions();
           toast.success('All other active sessions have been disconnected');
@@ -1561,13 +1624,21 @@ const Settings = () => {
                       />
                     </FormField>
 
-                    <FormField label="SMTP Password / App Password" required hint="For Gmail, create a 16-character App Password in Google Account > Security.">
+                    <FormField
+                      label="SMTP Password / App Password"
+                      required={!emailMeta.hasSmtpPass}
+                      hint={
+                        emailMeta.hasSmtpPass
+                          ? 'Password SMTP tersimpan aman di server (hanya tulis ulang di sini jika ingin menggantinya).'
+                          : 'For Gmail, create a 16-character App Password in Google Account > Security.'
+                      }
+                    >
                       <div style={{ position: 'relative' }}>
                         <input
                           type={showSmtpPass ? 'text' : 'password'}
                           value={formData.smtpPass}
                           onChange={(e) => setFormData({ ...formData, smtpPass: e.target.value })}
-                          placeholder="••••••••••••••••"
+                          placeholder={emailMeta.hasSmtpPass ? '•••••••• (Tersimpan aman di server)' : '••••••••••••••••'}
                           style={{ ...baseInputStyle, paddingRight: '2.5rem' }}
                         />
                         <button

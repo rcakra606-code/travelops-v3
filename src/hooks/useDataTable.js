@@ -1,4 +1,61 @@
 import { useState, useMemo, useDeferredValue } from 'react';
+import { compareDateValues } from '../utils/dateHelpers.js';
+
+const DATE_SORT_KEYS = new Set([
+  'departureDate',
+  'returnDate',
+  'checkIn',
+  'checkOut',
+  'sailingStart',
+  'sailingEnd',
+  'receiveDate',
+  'appointmentDate',
+  'sendDate',
+  'estimatedDone',
+  'tanggalMulai',
+  'tanggalSelesai',
+  'createdAt',
+  'updatedAt',
+  'yearMonth',
+  'date'
+]);
+
+const isDateSortKey = (key) =>
+  Boolean(key) && (DATE_SORT_KEYS.has(key) || /(?:Date|At)$/i.test(key));
+
+export function sortTableRows(rows, sortConfig = {}) {
+  const list = Array.isArray(rows) ? [...rows] : [];
+  if (!sortConfig?.key) return list;
+
+  const useDateSort = isDateSortKey(sortConfig.key);
+  const direction = sortConfig.direction === 'asc' ? 'asc' : 'desc';
+
+  list.sort((a, b) => {
+    if (useDateSort) {
+      const primaryCmp = compareDateValues(a?.[sortConfig.key], b?.[sortConfig.key], direction);
+      if (primaryCmp !== 0) return primaryCmp;
+      if (sortConfig.key === 'departureDate') {
+        return compareDateValues(a?.returnDate, b?.returnDate, direction);
+      }
+      return 0;
+    }
+
+    let aVal = a?.[sortConfig.key];
+    let bVal = b?.[sortConfig.key];
+
+    if (aVal === null || aVal === undefined) aVal = '';
+    if (bVal === null || bVal === undefined) bVal = '';
+
+    if (typeof aVal === 'string') aVal = aVal.toLowerCase();
+    if (typeof bVal === 'string') bVal = bVal.toLowerCase();
+
+    if (aVal < bVal) return direction === 'asc' ? -1 : 1;
+    if (aVal > bVal) return direction === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  return list;
+}
 
 export const useDataTable = (data, defaultSort = { key: '', direction: 'desc' }, itemsPerPage = 10) => {
   const [sortConfig, setSortConfig] = useState(defaultSort);
@@ -16,6 +73,10 @@ export const useDataTable = (data, defaultSort = { key: '', direction: 'desc' },
       direction = 'desc';
     }
     setSortConfig({ key, direction });
+  };
+
+  const setColumnSort = (key, direction = 'desc') => {
+    setSortConfig({ key, direction: direction === 'asc' ? 'asc' : 'desc' });
   };
 
   const handleFilterChange = (key, value) => {
@@ -54,20 +115,7 @@ export const useDataTable = (data, defaultSort = { key: '', direction: 'desc' },
 
     // Sort
     if (sortConfig.key) {
-      result.sort((a, b) => {
-        let aVal = a[sortConfig.key];
-        let bVal = b[sortConfig.key];
-        
-        if (aVal === null || aVal === undefined) aVal = '';
-        if (bVal === null || bVal === undefined) bVal = '';
-
-        if (typeof aVal === 'string') aVal = aVal.toLowerCase();
-        if (typeof bVal === 'string') bVal = bVal.toLowerCase();
-
-        if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
+      result = sortTableRows(result, sortConfig);
     }
 
     return result;
@@ -88,6 +136,7 @@ export const useDataTable = (data, defaultSort = { key: '', direction: 'desc' },
     globalSearch,
     itemsPerPage,
     handleSort,
+    setColumnSort,
     handleFilterChange,
     handleGlobalSearch,
     setCurrentPage,

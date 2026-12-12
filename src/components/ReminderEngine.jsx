@@ -462,11 +462,7 @@ const ReminderEngine = () => {
       });
     }
 
-    const host = settings?.smtpHost || 'smtp.gmail.com';
-    const port = Number(settings?.smtpPort || 587);
     const userEmail = settings?.smtpUser;
-    const userPass = settings?.smtpPass;
-    const senderName = settings?.smtpSenderName || 'TravelOps System';
 
     // Target recipient: prioritized to notificationEmail -> logged-in user email -> smtpUser
     const targetRecipient = settings?.notificationEmail || user?.email || userEmail;
@@ -495,14 +491,6 @@ const ReminderEngine = () => {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token || '';
 
-      const smtpConfig = (userEmail && userPass) ? {
-        host,
-        port,
-        user: userEmail,
-        pass: userPass,
-        senderName
-      } : undefined;
-
       // =========================================================================
       // 1. DISPATCH EMAIL 1: REMINDER OPERASIONAL TOUR & CRUISE
       // =========================================================================
@@ -529,8 +517,7 @@ const ReminderEngine = () => {
                 subject: opEmailSubject,
                 text: `TravelOps Daily Operational Digest\n\n${operationalItems.map(m => `• ${m.type} ${m.code}: ${m.milestone} (${m.date}) - PIC: ${m.handlingStaff}`).join('\n')}`,
                 html: opEmailHtml,
-                category: isManual ? 'manual_reminder' : 'daily_operational_reminder',
-                smtpConfig
+                category: isManual ? 'manual_reminder' : 'daily_operational_reminder'
               })
             });
             const data = await res.json().catch(() => ({}));
@@ -582,8 +569,7 @@ const ReminderEngine = () => {
                 subject: adminEmailSubject,
                 text: `TravelOps Administrative Reminders\n\nForm Claim MDR Pending: ${unclaimedMdrItems.length}\nUninvoiced Tours: ${uninvoicedItems.length}`,
                 html: adminEmailHtml,
-                category: isManual ? 'manual_reminder' : 'daily_admin_reminder',
-                smtpConfig
+                category: isManual ? 'manual_reminder' : 'daily_admin_reminder'
               })
             });
             const data = await res.json().catch(() => ({}));
@@ -642,8 +628,7 @@ const ReminderEngine = () => {
                 subject: docEmailSubject,
                 text: `TravelOps Dokumen & Visa Digest\n\nJadwal Appointment: ${appointmentDocItems.length}\nDokumen Belum Selesai / In-Progress: ${pendingDocItems.length}`,
                 html: docEmailHtml,
-                category: isManual ? 'manual_reminder' : 'daily_document_reminder',
-                smtpConfig
+                category: isManual ? 'manual_reminder' : 'daily_document_reminder'
               })
             });
             const data = await res.json().catch(() => ({}));

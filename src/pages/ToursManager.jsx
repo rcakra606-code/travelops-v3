@@ -10,6 +10,7 @@ import { useTours } from '../context/TourContext';
 import { useToast } from '../context/ToastContext';
 import { useUrlParamState } from '../hooks/useUrlFilters';
 import { parseSpreadsheetAmount } from '../utils/tourHelpers';
+import { normalizeDateToIso } from '../utils/dateHelpers';
 
 const TourWizard = lazy(() => import('../components/tours/TourWizard'));
 const TourAiImportModal = lazy(() => import('../components/tours/TourAiImportModal'));
@@ -281,8 +282,8 @@ const ToursManager = () => {
           bookingCode: row['Booking Code'] || '',
           country: row['Destination'] || row['Country'] || 'Unknown',
           category: row['Category'] || 'Leisure',
-          departureDate: row['Departure Date'] || '',
-          returnDate: row['Return Date'] || '',
+          departureDate: normalizeDateToIso(row['Departure Date']) || row['Departure Date'] || '',
+          returnDate: normalizeDateToIso(row['Return Date']) || row['Return Date'] || '',
           paxCount: parseInt(row['Pax Count'], 10) || 1,
           status: row['Status Booking'] || row['Status'] || 'Pending',
           staffName: row['PIC Staff'] || row['Staff Name'] || '',

@@ -14,6 +14,11 @@ const MONTHS_EN_UPPER = [
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
 ];
 
+const MONTHS_EN_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
 const MONTHS_ID_SHORT = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'
@@ -25,11 +30,25 @@ const MONTHS_ID_FULL = [
 ];
 
 const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const CURRENCY_OPTIONS = ['IDR', 'USD', 'SGD', 'EUR', 'TWD', 'JPY', 'AUD', 'MYR', 'HKD', 'GBP'];
 
 export const DEFAULT_PASSPORT_CLAUSE =
   'Dipastikan nama sesuai dengan passport / visa yang berlaku mengikuti ketentuan perundang-undangan keimigrasian atau perjalanan yang berlaku di tempat keberangkatan dan tujuan.';
+
+export const DEFAULT_PASSPORT_CLAUSE_EN =
+  'Please ensure all passenger names match their valid passport / visa in accordance with immigration and travel regulations applicable at departure and destination countries.';
+
+export function normalizeFlightLanguage(language) {
+  return language === 'en' ? 'en' : 'id';
+}
+
+export function getPassportClause(language = 'id') {
+  return normalizeFlightLanguage(language) === 'en'
+    ? DEFAULT_PASSPORT_CLAUSE_EN
+    : DEFAULT_PASSPORT_CLAUSE;
+}
 
 export function parseAmountNumber(val) {
   if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? Math.round(val) : 0;
@@ -102,25 +121,38 @@ export function addDaysToIsoDate(isoDate, offsetDays = 0) {
 }
 
 /**
- * Formats ISO date "2026-11-25" -> "25 Nov 2026" (or "25NOV26" for compact/GDS style).
+ * Formats ISO date "2026-11-25" -> "25 Nov 2026" (localized months for ID vs EN).
  */
-export function formatDateShortId(isoDate) {
+export function formatDateShort(isoDate, language = 'id') {
   const dt = parseIsoUtc(isoDate);
   if (!dt) return '';
+  const lang = normalizeFlightLanguage(language);
+  const months = lang === 'en' ? MONTHS_EN_SHORT : MONTHS_ID_SHORT;
   const d = String(dt.getUTCDate()).padStart(2, '0');
-  const m = MONTHS_ID_SHORT[dt.getUTCMonth()];
+  const m = months[dt.getUTCMonth()];
   const y = dt.getUTCFullYear();
   return `${d} ${m} ${y}`;
 }
 
-export function formatDateWithDayId(isoDate) {
+export function formatDateWithDay(isoDate, language = 'id') {
   const dt = parseIsoUtc(isoDate);
   if (!dt) return '';
-  const day = DAYS_ID[dt.getUTCDay()];
+  const lang = normalizeFlightLanguage(language);
+  const days = lang === 'en' ? DAYS_EN : DAYS_ID;
+  const months = lang === 'en' ? MONTHS_EN_SHORT : MONTHS_ID_SHORT;
+  const day = days[dt.getUTCDay()];
   const d = String(dt.getUTCDate()).padStart(2, '0');
-  const m = MONTHS_ID_SHORT[dt.getUTCMonth()];
+  const m = months[dt.getUTCMonth()];
   const y = dt.getUTCFullYear();
   return `${day}, ${d} ${m} ${y}`;
+}
+
+export function formatDateShortId(isoDate, language = 'id') {
+  return formatDateShort(isoDate, language);
+}
+
+export function formatDateWithDayId(isoDate, language = 'id') {
+  return formatDateWithDay(isoDate, language);
 }
 
 export function formatDateDDMMMYY(isoDate) {
@@ -200,16 +232,29 @@ function toClockMinutes(isoDate, hhmm) {
 }
 
 /**
- * Formats transit minutes into Indonesian readable duration:
- * 150 -> "2 jam 30 menit", 180 -> "3 jam", 45 -> "45 menit".
+ * Formats transit minutes into readable duration:
+ * - id: 150 -> "2 jam 30 menit", 180 -> "3 jam", 45 -> "45 menit"
+ * - en: 150 -> "2 hours 30 minutes", 61 -> "1 hour 1 minute", 45 -> "45 minutes"
  */
-export function formatTransitDurationId(totalMinutes) {
+export function formatTransitDuration(totalMinutes, language = 'id') {
   if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return '';
+  const lang = normalizeFlightLanguage(language);
   const hours = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
+  if (lang === 'en') {
+    const hUnit = hours === 1 ? 'hour' : 'hours';
+    const mUnit = mins === 1 ? 'minute' : 'minutes';
+    if (hours > 0 && mins > 0) return `${hours} ${hUnit} ${mins} ${mUnit}`;
+    if (hours > 0) return `${hours} ${hUnit}`;
+    return `${mins} ${mUnit}`;
+  }
   if (hours > 0 && mins > 0) return `${hours} jam ${mins} menit`;
   if (hours > 0) return `${hours} jam`;
   return `${mins} menit`;
+}
+
+export function formatTransitDurationId(totalMinutes, language = 'id') {
+  return formatTransitDuration(totalMinutes, language);
 }
 
 /**
@@ -255,9 +300,10 @@ export function createEmptySegment() {
  * - Resolved airline name & detailed airport names ("Jakarta (CGK)", "Taipei (TPE)")
  * - Computed arrival date (respecting +1 / +2 / -1 day offsets)
  * - Auto transit duration to the NEXT segment when arriving & departing the same airport within 24h
- * - Auto early-morning / midnight (00:00–04:59) H-1 airport reminder on initial/standalone departures
+ * - Auto early-morning / midnight (00:00–04:59) D-1 / H-1 airport reminder on initial/standalone departures
  */
-export function computeEnrichedSegments(rawSegments = []) {
+export function computeEnrichedSegments(rawSegments = [], language = 'id') {
+  const lang = normalizeFlightLanguage(language);
   const segments = (Array.isArray(rawSegments) ? rawSegments : []).map((seg) => {
     const airlineCode = String(seg?.airlineCode || '').trim().toUpperCase();
     const originCode = String(seg?.originCode || '').trim().toUpperCase();
@@ -307,7 +353,7 @@ export function computeEnrichedSegments(rawSegments = []) {
         const diffMins = depMins - arrMins;
         if (diffMins > 0 && diffMins <= 24 * 60) {
           cur.transitAfterMinutes = diffMins;
-          cur.transitAfterLabel = formatTransitDurationId(diffMins);
+          cur.transitAfterLabel = formatTransitDuration(diffMins, lang);
           cur.transitAirportDetail = cur.destinationDetail;
         }
       }
@@ -320,7 +366,7 @@ export function computeEnrichedSegments(rawSegments = []) {
     }
   }
 
-  // Auto H-1 "Di airport" notice for midnight/dinihari departures (00:00–04:59)
+  // Auto D-1 / H-1 "At airport" notice for midnight/dinihari departures (00:00–04:59)
   // Triggered automatically on Segment 1 (index 0) or any standalone non-transit leg departure!
   for (let i = 0; i < segments.length; i += 1) {
     const seg = segments[i];
@@ -340,11 +386,19 @@ export function computeEnrichedSegments(rawSegments = []) {
     seg.airportCheckinDate = showDinihari && seg.departureDate
       ? addDaysToIsoDate(seg.departureDate, -1)
       : '';
-    seg.dinihariNoticeText = seg.airportCheckinDate
-      ? `Di airport tgl ${formatDateShortId(seg.airportCheckinDate)} malam (H-1 sebelum keberangkatan)`
-      : showDinihari
-        ? 'Di airport H-1 malam sebelum keberangkatan'
-        : '';
+    if (lang === 'en') {
+      seg.dinihariNoticeText = seg.airportCheckinDate
+        ? `Check in at airport on ${formatDateShort(seg.airportCheckinDate, 'en')} night (1 day prior to departure)`
+        : showDinihari
+          ? 'Check in at airport 1 night prior to departure'
+          : '';
+    } else {
+      seg.dinihariNoticeText = seg.airportCheckinDate
+        ? `Di airport tgl ${formatDateShort(seg.airportCheckinDate, 'id')} malam (H-1 sebelum keberangkatan)`
+        : showDinihari
+          ? 'Di airport H-1 malam sebelum keberangkatan'
+          : '';
+    }
   }
 
   return segments;
@@ -378,7 +432,8 @@ export function summarizeAirlinesFromSegments(segments = []) {
  *   1.BUDI/SANTOSO MR
  *   MR BUDI SANTOSO
  */
-export function parseGdsTextFallback(rawText = '', referenceDate = new Date()) {
+export function parseGdsTextFallback(rawText = '', referenceDate = new Date(), language = 'id') {
+  const lang = normalizeFlightLanguage(language);
   const lines = String(rawText || '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
@@ -501,55 +556,76 @@ export function parseGdsTextFallback(rawText = '', referenceDate = new Date()) {
     timeLimitNote: '',
     summary:
       segments.length > 0
-        ? `Parser GDS mendeteksi ${segments.length} segmen penerbangan dan ${passengers.length} penumpang.`
-        : 'Tidak ditemukan segmen penerbangan terstruktur.'
+        ? lang === 'en'
+          ? `GDS parser detected ${segments.length} flight segment(s) and ${passengers.length} passenger(s).`
+          : `Parser GDS mendeteksi ${segments.length} segmen penerbangan dan ${passengers.length} penumpang.`
+        : lang === 'en'
+          ? 'No structured flight segments found.'
+          : 'Tidak ditemukan segmen penerbangan terstruktur.'
   };
 }
 
 /**
- * Formats Baggage clause based on Weight Concept ("30 Kg") vs Piece Concept ("2 pcs @ 23 Kg masing-masing").
+ * Formats Baggage clause based on Weight Concept vs Piece Concept and selected language.
  */
 export function buildBaggageText(form = {}) {
+  const isEn = normalizeFlightLanguage(form.language) === 'en';
   if (form.baggageConcept === 'piece') {
     const pieces = String(form.baggagePieces || '').trim();
     const weightPerPc = String(form.baggageWeightPerPiece || '').trim();
     if (pieces && weightPerPc) {
-      return `Bagasi ${pieces} pcs (${weightPerPc} Kg masing-masing)`;
+      return isEn
+        ? `Checked baggage ${pieces} pcs (${weightPerPc} Kg each)`
+        : `Bagasi ${pieces} pcs (${weightPerPc} Kg masing-masing)`;
     }
     if (pieces) {
-      return `Bagasi ${pieces} pcs`;
+      return isEn ? `Checked baggage ${pieces} pcs` : `Bagasi ${pieces} pcs`;
     }
-    return 'Bagasi sesuai ketentuan maskapai (Piece Concept)';
+    return isEn
+      ? 'Baggage allowance as per airline policy (Piece Concept)'
+      : 'Bagasi sesuai ketentuan maskapai (Piece Concept)';
   }
   const kg = String(form.baggageWeightKg || '').trim();
-  return kg ? `Bagasi ${kg} Kg` : 'Bagasi sesuai ketentuan maskapai';
+  if (kg) {
+    return isEn ? `Checked baggage ${kg} Kg` : `Bagasi ${kg} Kg`;
+  }
+  return isEn ? 'Baggage allowance as per airline policy' : 'Bagasi sesuai ketentuan maskapai';
 }
 
 export function buildChangePolicyText(form = {}) {
+  const isEn = normalizeFlightLanguage(form.language) === 'en';
   if (form.isNonChangeable) {
-    return 'Ticket nonchangeable';
+    return isEn ? 'Ticket is non-changeable' : 'Ticket nonchangeable';
   }
   const currency = form.changePenaltyCurrency || 'IDR';
   const amount = formatNumberWithCommas(form.changePenaltyAmount);
   const penaltyPart = amount ? `${currency} ${amount}` : `${currency} ...............`;
-  return `Tiket masih dapat diubah dengan penalty ${penaltyPart} diluar selisih harga & pajak yang berlaku`;
+  return isEn
+    ? `Ticket changes permitted with a penalty of ${penaltyPart}, excluding applicable fare difference and taxes`
+    : `Tiket masih dapat diubah dengan penalty ${penaltyPart} diluar selisih harga & pajak yang berlaku`;
 }
 
 export function buildRefundPolicyText(form = {}) {
+  const isEn = normalizeFlightLanguage(form.language) === 'en';
   if (form.isNonRefundable) {
-    return 'Ticket nonrefundable';
+    return isEn ? 'Ticket is non-refundable' : 'Ticket nonrefundable';
   }
   const currency = form.refundPenaltyCurrency || 'IDR';
   const amount = formatNumberWithCommas(form.refundPenaltyAmount);
   const penaltyPart = amount ? `${currency} ${amount}` : `${currency} ...............`;
-  return `Ticket masih bisa direfund dengan penalty ${penaltyPart} diluar pajak yang tidak kembali dan ketentuan yang berlaku`;
+  return isEn
+    ? `Ticket is refundable with a penalty of ${penaltyPart}, excluding non-refundable taxes and applicable terms`
+    : `Ticket masih bisa direfund dengan penalty ${penaltyPart} diluar pajak yang tidak kembali dan ketentuan yang berlaku`;
 }
 
 export function buildTimeLimitText(form = {}) {
+  const isEn = normalizeFlightLanguage(form.language) === 'en';
   const datePart = form.timeLimitDate ? formatDateDDMMMYY(form.timeLimitDate) : 'DDMMMYY';
   const timePart = form.timeLimitTime ? normalizeTimeHHMM(form.timeLimitTime) : 'HH:MM';
   const tz = form.timeLimitTz || 'WIB';
-  return `Batas pembayaran / Batas issued sebelum tanggal ${datePart} Jam ${timePart} ${tz}`;
+  return isEn
+    ? `Payment / ticketing time limit before ${datePart} at ${timePart} ${tz}`
+    : `Batas pembayaran / Batas issued sebelum tanggal ${datePart} Jam ${timePart} ${tz}`;
 }
 
 export function getActivePassengers(passengers = []) {
@@ -562,38 +638,117 @@ export function getActivePassengers(passengers = []) {
     }));
 }
 
+const FLIGHT_OUTPUT_COPY = {
+  id: {
+    waIntro:
+      'Silakan dicheck Kembali untuk pemesanan tiket dibawah ini silakan dicheck Kembali kesesuaian pemesanan Anda jika sudah sesuai maka mohon reply dengan *CONFIRM*',
+    waTitle: '*KONFIRMASI PEMESANAN TIKET PESAWAT*',
+    paxHeader: (count) => `*Passenger Name (${count} Pax):*`,
+    paxTag: { CHD: ' (Anak)', INF: ' (Bayi)', ADT: '' },
+    dateTba: 'Tanggal TBA',
+    arrDatePrefix: 'Tgl ',
+    departWord: 'Berangkat',
+    arriveWord: 'Tiba',
+    checkinLabel: '*Catatan Check-in:*',
+    transitLine: (airport, dur) => `   ↳ Transit di ${airport} selama *${dur}*`,
+    priceHeading: '*Harga :*',
+    emptyPriceLines: [
+      '• Dewasa : IDR ............... /Pax',
+      '• Anak   : IDR ............... /Pax',
+      '• Bayi   : IDR ............... /Pax'
+    ],
+    priceAdultLine: (val) => `• Dewasa : IDR ${val} /Pax`,
+    priceChildLine: (val) => `• Anak   : IDR ${val} /Pax`,
+    priceInfantLine: (val) => `• Bayi   : IDR ${val} /Pax`,
+    termsHeading: '*Ketentuan :*',
+    emailSubject: (bookingRef, leadName) =>
+      bookingRef
+        ? `Konfirmasi Reservasi Tiket Pesawat - ${bookingRef} (${leadName})`
+        : `Konfirmasi Reservasi Tiket Pesawat - ${leadName}`,
+    pdfBannerTitle: 'KONFIRMASI PEMESANAN TIKET PESAWAT',
+    pdfBannerSubtitle: 'FLIGHT RESERVATION & TICKETING CONFIRMATION',
+    pdfPaxHead: ['No', 'Passenger Name (Sesuai Paspor)', 'Kategori'],
+    pdfPaxTypes: { ADT: 'Dewasa (ADT)', CHD: 'Anak (CHD)', INF: 'Bayi (INF)' },
+    pdfFlightHead: ['No', 'Flight', 'Tanggal', 'Keberangkatan', 'Ketibaan', 'Catatan / Transit'],
+    pdfTransitNote: (airport, dur) => `Transit di ${airport}: ${dur}`,
+    pdfFareHeading: 'HARGA TIKET (PER PAX)',
+    pdfFareLabels: { adult: 'Dewasa (Adult)', child: 'Anak (Child)', infant: 'Bayi (Infant)' },
+    pdfFareHead: ['Kategori Penumpang', 'Harga per Pax'],
+    pdfTermsHeading: 'KETENTUAN & SYARAT TIKET',
+    pdfFooter: 'Dokumen ini dibuat melalui TravelOps Flight Ticketing Confirmation Generator.'
+  },
+  en: {
+    waIntro:
+      'Please carefully review your flight ticket reservation details below. If all details are accurate, please reply with *CONFIRM*',
+    waTitle: '*FLIGHT TICKET RESERVATION CONFIRMATION*',
+    paxHeader: (count) => `*Passenger Name (${count} Pax):*`,
+    paxTag: { CHD: ' (Child)', INF: ' (Infant)', ADT: '' },
+    dateTba: 'Date TBA',
+    arrDatePrefix: '',
+    departWord: 'Depart',
+    arriveWord: 'Arrive',
+    checkinLabel: '*Check-in Note:*',
+    transitLine: (airport, dur) => `   ↳ Transit at ${airport} for *${dur}*`,
+    priceHeading: '*Price :*',
+    emptyPriceLines: [
+      '• Adult  : IDR ............... /Pax',
+      '• Child  : IDR ............... /Pax',
+      '• Infant : IDR ............... /Pax'
+    ],
+    priceAdultLine: (val) => `• Adult  : IDR ${val} /Pax`,
+    priceChildLine: (val) => `• Child  : IDR ${val} /Pax`,
+    priceInfantLine: (val) => `• Infant : IDR ${val} /Pax`,
+    termsHeading: '*Terms & Conditions :*',
+    emailSubject: (bookingRef, leadName) =>
+      bookingRef
+        ? `Flight Ticket Reservation Confirmation - ${bookingRef} (${leadName})`
+        : `Flight Ticket Reservation Confirmation - ${leadName}`,
+    pdfBannerTitle: 'FLIGHT TICKET RESERVATION CONFIRMATION',
+    pdfBannerSubtitle: 'OFFICIAL FLIGHT ITINERARY & TICKETING SUMMARY',
+    pdfPaxHead: ['No', 'Passenger Name (As per Passport)', 'Category'],
+    pdfPaxTypes: { ADT: 'Adult (ADT)', CHD: 'Child (CHD)', INF: 'Infant (INF)' },
+    pdfFlightHead: ['No', 'Flight', 'Date', 'Departure', 'Arrival', 'Notes / Transit'],
+    pdfTransitNote: (airport, dur) => `Transit at ${airport}: ${dur}`,
+    pdfFareHeading: 'TICKET FARE (PER PAX)',
+    pdfFareLabels: { adult: 'Adult', child: 'Child', infant: 'Infant' },
+    pdfFareHead: ['Passenger Category', 'Price per Pax'],
+    pdfTermsHeading: 'TERMS & CONDITIONS',
+    pdfFooter: 'Generated via TravelOps Flight Ticketing Confirmation Generator.'
+  }
+};
+
 /**
  * Formats a single flight segment line cleanly for WhatsApp / Copy-Paste confirmation.
  */
-export function formatSegmentLineForText(seg, index) {
+export function formatSegmentLineForText(seg, index, language = 'id') {
+  const lang = normalizeFlightLanguage(language);
+  const copy = FLIGHT_OUTPUT_COPY[lang];
   const num = index + 1;
   const flightCode = `${seg.airlineCode || '--'} ${seg.flightNumber || '---'}${seg.bookingClass ? ` (${seg.bookingClass})` : ''}`;
-  const depDateStr = seg.departureDate ? formatDateWithDayId(seg.departureDate) : 'Tanggal TBA';
+  const depDateStr = seg.departureDate ? formatDateWithDay(seg.departureDate, lang) : copy.dateTba;
   const routeStr = `${seg.originDetail} -> ${seg.destinationDetail}`;
   const timeDep = seg.departureTime || '--:--';
   const timeArr = seg.arrivalTime || '--:--';
 
   let arrivalExtra = '';
-  if (seg.arrivalDayOffset > 0) {
-    const arrDateLabel = seg.arrivalDate ? `Tgl ${formatDateShortId(seg.arrivalDate)}` : '';
-    arrivalExtra = ` (+${seg.arrivalDayOffset}${arrDateLabel ? `, ${arrDateLabel}` : ''})`;
-  } else if (seg.arrivalDayOffset < 0) {
-    const arrDateLabel = seg.arrivalDate ? `Tgl ${formatDateShortId(seg.arrivalDate)}` : '';
-    arrivalExtra = ` (${seg.arrivalDayOffset}${arrDateLabel ? `, ${arrDateLabel}` : ''})`;
+  if (seg.arrivalDayOffset !== 0) {
+    const offsetStr = seg.arrivalDayOffset > 0 ? `+${seg.arrivalDayOffset}` : `${seg.arrivalDayOffset}`;
+    const arrDateLabel = seg.arrivalDate ? `${copy.arrDatePrefix}${formatDateShort(seg.arrivalDate, lang)}` : '';
+    arrivalExtra = ` (${offsetStr}${arrDateLabel ? `, ${arrDateLabel}` : ''})`;
   }
 
   const lines = [
     `${num}. ${flightCode} | ${depDateStr}`,
     `   ${routeStr}`,
-    `   Berangkat ${timeDep} - Tiba ${timeArr}${arrivalExtra}`
+    `   ${copy.departWord} ${timeDep} - ${copy.arriveWord} ${timeArr}${arrivalExtra}`
   ];
 
   if (seg.showDinihariNotice && seg.dinihariNoticeText) {
-    lines.push(`   *Catatan Check-in:* ${seg.dinihariNoticeText}`);
+    lines.push(`   ${copy.checkinLabel} ${seg.dinihariNoticeText}`);
   }
 
   if (seg.transitAfterLabel) {
-    lines.push(`   ↳ Transit di ${seg.transitAirportDetail} selama *${seg.transitAfterLabel}*`);
+    lines.push(copy.transitLine(seg.transitAirportDetail, seg.transitAfterLabel));
   }
 
   return lines.join('\n');
@@ -603,28 +758,28 @@ export function formatSegmentLineForText(seg, index) {
  * Builds the complete, ready-to-send WhatsApp / Chat Confirmation Text matching the agency format.
  */
 export function buildFlightConfirmationWhatsAppText(form = {}) {
+  const lang = normalizeFlightLanguage(form.language);
+  const copy = FLIGHT_OUTPUT_COPY[lang];
   const activePax = getActivePassengers(form.passengers);
-  const enrichedSegments = computeEnrichedSegments(form.segments);
+  const enrichedSegments = computeEnrichedSegments(form.segments, lang);
   const airlinesSummary =
     String(form.airlinesLabel || '').trim() || summarizeAirlinesFromSegments(enrichedSegments) || '-';
 
   const lines = [];
-  lines.push(
-    'Silakan dicheck Kembali untuk pemesanan tiket dibawah ini silakan dicheck Kembali kesesuaian pemesanan Anda jika sudah sesuai maka mohon reply dengan *CONFIRM*'
-  );
+  lines.push(copy.waIntro);
   lines.push('');
-  lines.push('*KONFIRMASI PEMESANAN TIKET PESAWAT*');
+  lines.push(copy.waTitle);
   lines.push('================================');
   lines.push(`*Agent Booking Code* : ${String(form.agentBookingCode || '').trim() || '-'}`);
   lines.push(`*Airlines Booking Code* : ${String(form.airlinesBookingCode || '').trim() || '-'}`);
   lines.push('');
 
-  lines.push(`*Passenger Name (${activePax.length} Pax):*`);
+  lines.push(copy.paxHeader(activePax.length));
   if (activePax.length === 0) {
     lines.push('1. -');
   } else {
     activePax.forEach((p, idx) => {
-      const typeLabel = p.paxType === 'CHD' ? ' (Anak)' : p.paxType === 'INF' ? ' (Bayi)' : '';
+      const typeLabel = copy.paxTag[p.paxType] || '';
       lines.push(`${idx + 1}. ${p.title} ${p.fullName}${typeLabel}`);
     });
   }
@@ -636,34 +791,32 @@ export function buildFlightConfirmationWhatsAppText(form = {}) {
     lines.push('-');
   } else {
     enrichedSegments.forEach((seg, idx) => {
-      lines.push(formatSegmentLineForText(seg, idx));
+      lines.push(formatSegmentLineForText(seg, idx, lang));
     });
   }
   lines.push('');
 
-  lines.push('*Harga :*');
+  lines.push(copy.priceHeading);
   const adultPrice = formatNumberWithCommas(form.priceAdult);
   const childPrice = formatNumberWithCommas(form.priceChild);
   const infantPrice = formatNumberWithCommas(form.priceInfant);
   const hasAnyPrice = Boolean(adultPrice || childPrice || infantPrice);
 
   if (!hasAnyPrice) {
-    lines.push('• Dewasa : IDR ............... /Pax');
-    lines.push('• Anak   : IDR ............... /Pax');
-    lines.push('• Bayi   : IDR ............... /Pax');
+    lines.push(...copy.emptyPriceLines);
   } else {
-    if (adultPrice) lines.push(`• Dewasa : IDR ${adultPrice} /Pax`);
-    if (childPrice) lines.push(`• Anak   : IDR ${childPrice} /Pax`);
-    if (infantPrice) lines.push(`• Bayi   : IDR ${infantPrice} /Pax`);
+    if (adultPrice) lines.push(copy.priceAdultLine(adultPrice));
+    if (childPrice) lines.push(copy.priceChildLine(childPrice));
+    if (infantPrice) lines.push(copy.priceInfantLine(infantPrice));
   }
   lines.push('');
 
-  lines.push('*Ketentuan :*');
+  lines.push(copy.termsHeading);
   lines.push(`1. ${buildTimeLimitText(form)}`);
   lines.push(`2. ${buildBaggageText(form)}`);
   lines.push(`3. ${buildChangePolicyText(form)}`);
   lines.push(`4. ${buildRefundPolicyText(form)}`);
-  lines.push(`5. ${DEFAULT_PASSPORT_CLAUSE}`);
+  lines.push(`5. ${getPassportClause(lang)}`);
   if (String(form.extraNotes || '').trim()) {
     lines.push(`6. ${String(form.extraNotes).trim()}`);
   }
@@ -672,12 +825,12 @@ export function buildFlightConfirmationWhatsAppText(form = {}) {
 }
 
 export function buildFlightConfirmationEmailDraft(form = {}) {
+  const lang = normalizeFlightLanguage(form.language);
+  const copy = FLIGHT_OUTPUT_COPY[lang];
   const activePax = getActivePassengers(form.passengers);
   const leadName = activePax[0] ? `${activePax[0].title} ${activePax[0].fullName}` : 'Customer';
   const bookingRef = String(form.airlinesBookingCode || form.agentBookingCode || '').trim();
-  const subject = bookingRef
-    ? `Konfirmasi Reservasi Tiket Pesawat - ${bookingRef} (${leadName})`
-    : `Konfirmasi Reservasi Tiket Pesawat - ${leadName}`;
+  const subject = copy.emailSubject(bookingRef, leadName);
   const body = buildFlightConfirmationWhatsAppText(form).replace(/\*/g, '');
   const to = String(form.customerEmail || '').trim();
   const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -705,13 +858,16 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   ]);
   const autoTable = autoTableModule.default || autoTableModule;
 
+  const lang = normalizeFlightLanguage(form.language);
+  const copy = FLIGHT_OUTPUT_COPY[lang];
+
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;
   const contentWidth = pageWidth - margin * 2;
 
   const activePax = getActivePassengers(form.passengers);
-  const enrichedSegments = computeEnrichedSegments(form.segments);
+  const enrichedSegments = computeEnrichedSegments(form.segments, lang);
   const airlinesSummary =
     String(form.airlinesLabel || '').trim() || summarizeAirlinesFromSegments(enrichedSegments) || '-';
 
@@ -721,11 +877,11 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text('KONFIRMASI PEMESANAN TIKET PESAWAT', margin, 12);
+  doc.text(copy.pdfBannerTitle, margin, 12);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(186, 230, 253);
-  doc.text('FLIGHT RESERVATION & TICKETING CONFIRMATION', margin, 18);
+  doc.text(copy.pdfBannerSubtitle, margin, 18);
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
@@ -775,14 +931,14 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
     ? activePax.map((p, i) => [
         `${i + 1}`,
         `${p.title} ${p.fullName}`,
-        p.paxType === 'CHD' ? 'Anak (CHD)' : p.paxType === 'INF' ? 'Bayi (INF)' : 'Dewasa (ADT)'
+        copy.pdfPaxTypes[p.paxType] || copy.pdfPaxTypes.ADT
       ])
     : [['1', '-', '-']];
 
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
-    head: [['No', 'Passenger Name (Sesuai Paspor)', 'Kategori']],
+    head: [copy.pdfPaxHead],
     body: paxRows,
     theme: 'grid',
     styles: { fontSize: 8.5, cellPadding: 2.2, textColor: [15, 23, 42] },
@@ -801,12 +957,12 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
 
   const flightBody = [];
   enrichedSegments.forEach((seg, idx) => {
-    const depDate = seg.departureDate ? formatDateWithDayId(seg.departureDate) : '-';
+    const depDate = seg.departureDate ? formatDateWithDay(seg.departureDate, lang) : '-';
     const arrOffsetText =
       seg.arrivalDayOffset > 0
-        ? ` (+${seg.arrivalDayOffset}, ${formatDateShortId(seg.arrivalDate)})`
+        ? ` (+${seg.arrivalDayOffset}, ${formatDateShort(seg.arrivalDate, lang)})`
         : seg.arrivalDayOffset < 0
-          ? ` (${seg.arrivalDayOffset}, ${formatDateShortId(seg.arrivalDate)})`
+          ? ` (${seg.arrivalDayOffset}, ${formatDateShort(seg.arrivalDate, lang)})`
           : '';
 
     const noteParts = [];
@@ -814,7 +970,7 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
       noteParts.push(seg.dinihariNoticeText);
     }
     if (seg.transitAfterLabel) {
-      noteParts.push(`Transit di ${seg.transitAirportDetail}: ${seg.transitAfterLabel}`);
+      noteParts.push(copy.pdfTransitNote(seg.transitAirportDetail, seg.transitAfterLabel));
     }
 
     flightBody.push([
@@ -834,7 +990,7 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
-    head: [['No', 'Flight', 'Tanggal', 'Keberangkatan', 'Ketibaan', 'Catatan / Transit']],
+    head: [copy.pdfFlightHead],
     body: flightBody,
     theme: 'grid',
     styles: { fontSize: 7.8, cellPadding: 2.2, textColor: [15, 23, 42], valign: 'middle' },
@@ -855,7 +1011,7 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('HARGA TIKET (PER PAX)', margin, y);
+  doc.text(copy.pdfFareHeading, margin, y);
   y += 2.5;
 
   const priceRows = [];
@@ -864,19 +1020,19 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   const pInfant = formatNumberWithCommas(form.priceInfant);
 
   if (pAdult || (!pChild && !pInfant)) {
-    priceRows.push(['Dewasa (Adult)', pAdult ? `IDR ${pAdult} / Pax` : 'IDR ............... / Pax']);
+    priceRows.push([copy.pdfFareLabels.adult, pAdult ? `IDR ${pAdult} / Pax` : 'IDR ............... / Pax']);
   }
   if (pChild || (!pAdult && !pInfant)) {
-    priceRows.push(['Anak (Child)', pChild ? `IDR ${pChild} / Pax` : 'IDR ............... / Pax']);
+    priceRows.push([copy.pdfFareLabels.child, pChild ? `IDR ${pChild} / Pax` : 'IDR ............... / Pax']);
   }
   if (pInfant || (!pAdult && !pChild)) {
-    priceRows.push(['Bayi (Infant)', pInfant ? `IDR ${pInfant} / Pax` : 'IDR ............... / Pax']);
+    priceRows.push([copy.pdfFareLabels.infant, pInfant ? `IDR ${pInfant} / Pax` : 'IDR ............... / Pax']);
   }
 
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
-    head: [['Kategori Penumpang', 'Harga per Pax']],
+    head: [copy.pdfFareHead],
     body: priceRows,
     theme: 'striped',
     styles: { fontSize: 8.5, cellPadding: 2.2, textColor: [15, 23, 42] },
@@ -890,7 +1046,7 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('KETENTUAN & SYARAT TIKET', margin, y);
+  doc.text(copy.pdfTermsHeading, margin, y);
   y += 4;
 
   const terms = [
@@ -898,7 +1054,7 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
     `2. ${buildBaggageText(form)}`,
     `3. ${buildChangePolicyText(form)}`,
     `4. ${buildRefundPolicyText(form)}`,
-    `5. ${DEFAULT_PASSPORT_CLAUSE}`
+    `5. ${getPassportClause(lang)}`
   ];
   if (String(form.extraNotes || '').trim()) {
     terms.push(`6. ${String(form.extraNotes).trim()}`);
@@ -922,7 +1078,7 @@ async function buildFlightBookingJsPdfDoc(form = {}) {
   doc.setFontSize(7.5);
   doc.setTextColor(148, 163, 184);
   doc.text(
-    'Dokumen ini dibuat melalui TravelOps Flight Ticketing Confirmation Generator.',
+    copy.pdfFooter,
     margin,
     290
   );

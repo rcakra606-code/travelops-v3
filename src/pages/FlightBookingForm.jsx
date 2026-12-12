@@ -23,7 +23,8 @@ import {
   Loader2,
   Luggage,
   ClipboardPaste,
-  Info
+  Info,
+  Languages
 } from 'lucide-react';
 import FlightBookingPreview from '../components/flights/FlightBookingPreview';
 import ConfirmModal from '../components/ConfirmModal';
@@ -34,7 +35,8 @@ import { useToast } from '../context/ToastContext';
 import { normalizePhoneForWa } from '../utils/tourRegistrationPdf';
 import {
   CURRENCY_OPTIONS,
-  DEFAULT_PASSPORT_CLAUSE,
+  normalizeFlightLanguage,
+  getPassportClause,
   createEmptyPassenger,
   createEmptySegment,
   computeEnrichedSegments,
@@ -42,7 +44,7 @@ import {
   parseGdsTextFallback,
   parseAmountNumber,
   formatNumberWithCommas,
-  formatDateShortId,
+  formatDateShort,
   buildBaggageText,
   buildChangePolicyText,
   buildRefundPolicyText,
@@ -64,6 +66,243 @@ const SAMPLE_GDS_DEMO = `1.1SANTOSO/BUDI MR  2.1SANTOSO/ANI MRS
 3  BR 017 W 08DEC 2*SFOTPE 2350 0600 +2
 4  BR 237 W 10DEC 4*TPECGK 0900 1325`;
 
+const FORM_UI_COPY = {
+  id: {
+    pageTitle: 'Form Pemesanan Tiket Pesawat (AI Parser)',
+    formatBadge: 'Screenshot · PDF · Teks GDS',
+    subtitlePrefix: 'Tempel screenshot (',
+    subtitleSuffix: '), unggah PDF, atau paste teks PNR — AI otomatis mengisi penumpang, detail bandara, durasi transit, peringatan dinihari H-1, dan tanggal tiba (+1/+2).',
+    languageLabel: 'Bahasa Output',
+    btnReset: 'Reset',
+    btnCopyWa: 'Salin Teks WA',
+    btnCopiedWa: 'Tersalin',
+    btnSendWa: 'Kirim WA',
+    btnEmail: 'Email',
+    btnPrint: 'Cetak',
+    btnPrinting: 'Menyiapkan...',
+    btnDownloadPdf: 'Download PDF',
+    btnDownloadingPdf: 'Membuat PDF...',
+    aiTitle: 'AI Auto-Parse Reservasi (Screenshot / PDF / Teks)',
+    aiSampleBtn: 'Isi Contoh GDS',
+    aiDropPrefix: 'Tempel Screenshot (Ctrl+V)',
+    aiDropMid: ' atau klik / tarik file ',
+    aiDropBold: 'PDF / PNG / JPG',
+    aiDropSuffix: ' ke sini',
+    aiFileImageReady: 'Screenshot / Gambar siap di-parse',
+    aiFilePdfReady: 'File PDF siap di-parse',
+    aiRemoveFile: 'Hapus lampiran',
+    aiTextLabel: 'Atau Paste Teks Reservasi Murni (Galileo / Amadeus / Sabre / Itinerary)',
+    aiTextPlaceholder: 'Contoh:\n1.1SANTOSO/BUDI MR\n1  BR 238 S 25NOV 3*CGKTPE 1440 2100\n2  BR 028 S 25NOV 3*TPESFO 2330 1840',
+    aiHint: 'Bisa gunakan teks saja, gambar/PDF saja, atau keduanya bersamaan.',
+    aiParseBtn: 'Parse Reservasi dengan AI',
+    aiParsingBtn: 'Memproses AI...',
+    toastInvalidFormat: 'Format file harus PDF atau Gambar screenshot (PNG, JPG, WEBP).',
+    toastMaxSize: 'Ukuran file maksimal 10 MB.',
+    toastFileReady: (name) => `Lampiran "${name || 'Screenshot'}" siap di-parse AI.`,
+    toastReadFail: 'Gagal membaca file.',
+    toastNoPaxOrSeg: 'AI tidak menemukan nama penumpang atau segmen penerbangan yang valid.',
+    toastNeedInput: 'Tempel teks reservasi GDS, paste screenshot (Ctrl+V), atau unggah file PDF/Gambar terlebih dahulu.',
+    paxCountMsg: (n) => (n ? `${n} penumpang` : '0 penumpang (isi manual)'),
+    segCountMsg: (n) => (n ? `${n} segmen` : '0 segmen'),
+    parseSuccessText: (src, paxMsg, segMsg, airlines) =>
+      `${src}: berhasil mengekstrak ${paxMsg} dan ${segMsg}${airlines ? ` (${airlines})` : ''}.`,
+    parseSuccessToast: (paxMsg, segMsg) => `AI Auto-Parse selesai: ${paxMsg} & ${segMsg}!`,
+    fallbackSource: 'Parser GDS Lokal (Fallback)',
+    fallbackBanner: (errMsg, summary) => `Mode fallback lokal aktif (${errMsg || 'AI sibuk'}): ${summary}`,
+    aiFailMsg: 'Gagal memproses data reservasi dengan AI.',
+    aiNoResponse: 'AI tidak merespons',
+    toastWaCopied: 'Format pemesanan tiket disalin! Siap tempel ke WhatsApp / Chat.',
+    toastClipboardFail: 'Tidak dapat mengakses clipboard browser.',
+    toastPdfDownloaded: (fileName) => `PDF berhasil diunduh: ${fileName}`,
+    toastPdfFail: (msg) => `Gagal membuat PDF: ${msg || 'Terjadi kesalahan'}`,
+    toastPrintFail: (msg) => `Gagal menyiapkan cetakan: ${msg || 'Terjadi kesalahan'}`,
+    toastResetDone: 'Form pemesanan tiket dikosongkan.',
+    sec1Title: '1. Kode Booking & Kontak Customer',
+    sec1Badge: 'Input Manual',
+    whatsappLabel: 'No. WhatsApp Customer (Opsional)',
+    whatsappPlaceholder: '0812... (untuk shortcut Kirim WA)',
+    emailLabel: 'Email Customer (Opsional)',
+    sec2Title: '2. Passenger Name (Sesuai Paspor)',
+    sec2Total: (n) => `Total: ${n} Penumpang`,
+    paxNamePlaceholder: (idx) => `Nama Penumpang ${idx + 1} (sesuai paspor)`,
+    paxAdult: 'Dewasa',
+    paxChild: 'Anak',
+    paxInfant: 'Bayi',
+    removePaxTitle: 'Hapus penumpang',
+    addPaxBtn: 'Tambah Penumpang',
+    sec3Title: (n) => `3. Flight Detail (${n} Segmen)`,
+    addSegBtn: 'Tambah Segmen',
+    airlinesLabel: 'Airlines (Auto dari 2 kode maskapai, dapat disesuaikan)',
+    airlinesPlaceholder: 'Otomatis terisi dari kode maskapai (misal: EVA Air (BR))',
+    segChip: (idx) => `Segmen #${idx + 1}`,
+    removeSegTitle: 'Hapus segmen',
+    lblCode: 'Kode (2)',
+    lblFlightNo: 'No. Flight',
+    lblClass: 'Class',
+    lblDepDate: 'Tanggal Berangkat',
+    lblOrigin: 'Dari (Kode IATA)',
+    lblDest: 'Tujuan (Kode IATA)',
+    lblDepTime: 'Jam Brkt',
+    lblArrTime: 'Jam Tiba',
+    lblArrOffset: 'Tiba (+Hari)',
+    daySame: 'Hari sama',
+    dayPlus1: '+1 Hari',
+    dayPlus2: '+2 Hari',
+    dayMinus1: '-1 Hari',
+    arrPrefix: 'Tiba ',
+    dinihariHidden: 'Peringatan Dinihari H-1 disembunyikan',
+    hideText: 'Sembunyikan',
+    showText: 'Tampilkan',
+    transitPill: (airport, dur) => `Transit di ${airport} selama ${dur}`,
+    sec4Title: '4. Harga Tiket (Manual Input)',
+    sec4Hint: 'Kosongkan kategori yang tidak diperlukan',
+    priceAdultLbl: 'Dewasa (IDR / Pax)',
+    priceChildLbl: 'Anak (IDR / Pax)',
+    priceInfantLbl: 'Bayi (IDR / Pax)',
+    sec5Title: '5. Ketentuan & Syarat Tiket',
+    timeLimitLbl: 'Batas Pembayaran / Batas Issued',
+    baggageLbl: 'Ketentuan Bagasi',
+    baggageWeightBtn: 'Konsep Berat (Kg)',
+    baggagePieceBtn: 'Konsep Pieces (Pcs)',
+    baggageWeightInput: 'Total Berat Bagasi (Kg)',
+    baggagePieceCount: 'Jumlah Piece (Pcs)',
+    baggagePieceWeight: 'Berat per Piece (Kg)',
+    changeLbl: 'Ketentuan Perubahan Jadwal (Reissue / Change)',
+    nonChangeCheck: 'Tidak dapat diubah (Ticket nonchangeable)',
+    changePlaceholder: 'Nominal penalty ubah jadwal...',
+    refundLbl: 'Ketentuan Refund / Pembatalan',
+    nonRefundCheck: 'Tidak dapat direfund (Ticket nonrefundable)',
+    refundPlaceholder: 'Nominal penalty refund...',
+    passportTitle: 'Ketentuan Paspor / Visa (Otomatis Tercantum):',
+    extraNotesLbl: 'Catatan Tambahan (Opsional)',
+    extraNotesPlaceholder: 'Catatan tambahan seperti kursi, permintaan makanan (meal request), atau info transfer...',
+    tabWa: 'Teks WA',
+    tabDoc: 'Dokumen A4',
+    tabBoth: 'Keduanya',
+    resetModalTitle: 'Reset Form Pemesanan Tiket?',
+    resetModalMsg: 'Reset seluruh isian form pemesanan tiket untuk customer baru?',
+    resetConfirmBtn: 'Ya, Reset Form',
+    resetCancelBtn: 'Batal'
+  },
+  en: {
+    pageTitle: 'Flight Ticket Booking Form (AI Parser)',
+    formatBadge: 'Screenshot · PDF · GDS Text',
+    subtitlePrefix: 'Paste a screenshot (',
+    subtitleSuffix: '), upload a PDF, or paste PNR text — AI automatically fills passengers, airport details, transit duration, D-1 early-morning alerts, and arrival dates (+1/+2).',
+    languageLabel: 'Language',
+    btnReset: 'Reset',
+    btnCopyWa: 'Copy WA Text',
+    btnCopiedWa: 'Copied',
+    btnSendWa: 'Send WA',
+    btnEmail: 'Email',
+    btnPrint: 'Print',
+    btnPrinting: 'Preparing...',
+    btnDownloadPdf: 'Download PDF',
+    btnDownloadingPdf: 'Creating PDF...',
+    aiTitle: 'AI Reservation Auto-Parser (Screenshot / PDF / Text)',
+    aiSampleBtn: 'Fill Sample GDS',
+    aiDropPrefix: 'Paste Screenshot (Ctrl+V)',
+    aiDropMid: ' or click / drag a ',
+    aiDropBold: 'PDF / PNG / JPG',
+    aiDropSuffix: ' file here',
+    aiFileImageReady: 'Screenshot / Image ready to parse',
+    aiFilePdfReady: 'PDF file ready to parse',
+    aiRemoveFile: 'Remove attachment',
+    aiTextLabel: 'Or Paste Raw Reservation Text (Galileo / Amadeus / Sabre / Itinerary)',
+    aiTextPlaceholder: 'Example:\n1.1SANTOSO/BUDI MR\n1  BR 238 S 25NOV 3*CGKTPE 1440 2100\n2  BR 028 S 25NOV 3*TPESFO 2330 1840',
+    aiHint: 'You can provide text only, an image/PDF only, or both together.',
+    aiParseBtn: 'Parse Reservation with AI',
+    aiParsingBtn: 'Processing AI...',
+    toastInvalidFormat: 'File format must be PDF or Image screenshot (PNG, JPG, WEBP).',
+    toastMaxSize: 'Maximum file size is 10 MB.',
+    toastFileReady: (name) => `Attachment "${name || 'Screenshot'}" ready for AI parsing.`,
+    toastReadFail: 'Failed to read file.',
+    toastNoPaxOrSeg: 'AI could not find valid passenger names or flight segments.',
+    toastNeedInput: 'Please paste GDS reservation text, paste a screenshot (Ctrl+V), or upload a PDF/Image first.',
+    paxCountMsg: (n) => (n ? `${n} passenger${n === 1 ? '' : 's'}` : '0 passengers (enter manually)'),
+    segCountMsg: (n) => (n ? `${n} segment${n === 1 ? '' : 's'}` : '0 segments'),
+    parseSuccessText: (src, paxMsg, segMsg, airlines) =>
+      `${src}: extracted ${paxMsg} and ${segMsg}${airlines ? ` (${airlines})` : ''}.`,
+    parseSuccessToast: (paxMsg, segMsg) => `AI Auto-Parse complete: ${paxMsg} & ${segMsg}!`,
+    fallbackSource: 'Local GDS Parser (Fallback)',
+    fallbackBanner: (errMsg, summary) => `Local fallback active (${errMsg || 'AI busy'}): ${summary}`,
+    aiFailMsg: 'Failed to process reservation data with AI.',
+    aiNoResponse: 'AI did not respond',
+    toastWaCopied: 'Flight confirmation text copied! Ready to paste into WhatsApp / Chat.',
+    toastClipboardFail: 'Unable to access browser clipboard.',
+    toastPdfDownloaded: (fileName) => `PDF downloaded: ${fileName}`,
+    toastPdfFail: (msg) => `Failed to generate PDF: ${msg || 'Unknown error'}`,
+    toastPrintFail: (msg) => `Failed to prepare print preview: ${msg || 'Unknown error'}`,
+    toastResetDone: 'Flight booking form cleared.',
+    sec1Title: '1. Booking Codes & Customer Contact',
+    sec1Badge: 'Manual Input',
+    whatsappLabel: 'Customer WhatsApp No. (Optional)',
+    whatsappPlaceholder: '+62812... (for Send WA shortcut)',
+    emailLabel: 'Customer Email (Optional)',
+    sec2Title: '2. Passenger Name (As per Passport)',
+    sec2Total: (n) => `Total: ${n} Pax`,
+    paxNamePlaceholder: (idx) => `Passenger Name ${idx + 1} (as per passport)`,
+    paxAdult: 'Adult',
+    paxChild: 'Child',
+    paxInfant: 'Infant',
+    removePaxTitle: 'Remove passenger',
+    addPaxBtn: 'Add Passenger',
+    sec3Title: (n) => `3. Flight Detail (${n} Segment${n === 1 ? '' : 's'})`,
+    addSegBtn: 'Add Segment',
+    airlinesLabel: 'Airlines (Auto-filled from 2-letter codes, editable)',
+    airlinesPlaceholder: 'Auto-filled from airline codes (e.g. EVA Air (BR))',
+    segChip: (idx) => `Segment #${idx + 1}`,
+    removeSegTitle: 'Remove segment',
+    lblCode: 'Code (2)',
+    lblFlightNo: 'Flight No.',
+    lblClass: 'Class',
+    lblDepDate: 'Departure Date',
+    lblOrigin: 'Origin (IATA Code)',
+    lblDest: 'Destination (IATA Code)',
+    lblDepTime: 'Depart',
+    lblArrTime: 'Arrive',
+    lblArrOffset: 'Arr (+Day)',
+    daySame: 'Same day',
+    dayPlus1: '+1 Day',
+    dayPlus2: '+2 Days',
+    dayMinus1: '-1 Day',
+    arrPrefix: 'Arrives ',
+    dinihariHidden: 'D-1 Early-Morning Alert hidden',
+    hideText: 'Hide',
+    showText: 'Show',
+    transitPill: (airport, dur) => `Transit at ${airport} for ${dur}`,
+    sec4Title: '4. Ticket Fare (Manual Input)',
+    sec4Hint: 'Leave unused categories blank',
+    priceAdultLbl: 'Adult (IDR / Pax)',
+    priceChildLbl: 'Child (IDR / Pax)',
+    priceInfantLbl: 'Infant (IDR / Pax)',
+    sec5Title: '5. Terms & Conditions',
+    timeLimitLbl: 'Payment / Ticketing Time Limit',
+    baggageLbl: 'Baggage Allowance',
+    baggageWeightBtn: 'Weight Concept (Kg)',
+    baggagePieceBtn: 'Piece Concept (Pcs)',
+    baggageWeightInput: 'Total Baggage Weight (Kg)',
+    baggagePieceCount: 'Number of Pieces (Pcs)',
+    baggagePieceWeight: 'Weight per Piece (Kg)',
+    changeLbl: 'Schedule Change Policy (Reissue / Change)',
+    nonChangeCheck: 'Non-changeable (Ticket non-changeable)',
+    changePlaceholder: 'Change penalty amount...',
+    refundLbl: 'Refund / Cancellation Policy',
+    nonRefundCheck: 'Non-refundable (Ticket non-refundable)',
+    refundPlaceholder: 'Refund penalty amount...',
+    passportTitle: 'Passport / Visa Clause (Auto-Included):',
+    extraNotesLbl: 'Additional Notes (Optional)',
+    extraNotesPlaceholder: 'Additional notes such as seat preference, meal request, or payment info...',
+    tabWa: 'WA Text',
+    tabDoc: 'A4 Document',
+    tabBoth: 'Both',
+    resetModalTitle: 'Reset Flight Booking Form?',
+    resetModalMsg: 'Reset all fields in this flight booking form for a new customer?',
+    resetConfirmBtn: 'Yes, Reset Form',
+    resetCancelBtn: 'Cancel'
+  }
+};
+
 const getSavedBranch = () => {
   try {
     return localStorage.getItem(BRANCH_STORAGE_KEY) || 'Kelapa Gading';
@@ -72,7 +311,8 @@ const getSavedBranch = () => {
   }
 };
 
-const createInitialForm = (defaultStaffName = '') => ({
+const createInitialForm = (defaultStaffName = '', language = 'id') => ({
+  language: normalizeFlightLanguage(language),
   agentBookingCode: '',
   airlinesBookingCode: '',
   airlinesLabel: '',
@@ -105,7 +345,7 @@ const fileToDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Gagal membaca file.'));
+    reader.onerror = () => reject(new Error('READ_FAILED'));
     reader.readAsDataURL(file);
   });
 
@@ -140,8 +380,9 @@ const FlightBookingForm = () => {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
           return {
-            ...createInitialForm(defaultStaffName),
+            ...createInitialForm(defaultStaffName, parsed.language),
             ...parsed,
+            language: normalizeFlightLanguage(parsed.language),
             passengers:
               Array.isArray(parsed.passengers) && parsed.passengers.length > 0
                 ? parsed.passengers
@@ -158,6 +399,9 @@ const FlightBookingForm = () => {
     }
     return createInitialForm(defaultStaffName);
   });
+
+  const lang = normalizeFlightLanguage(form.language);
+  const copy = FORM_UI_COPY[lang];
 
   // Auto-save form draft to localStorage
   useEffect(() => {
@@ -190,11 +434,11 @@ const FlightBookingForm = () => {
         /\.(pdf|png|jpe?g|webp)$/i.test(file.name || '');
 
       if (!isSupported) {
-        toast.error('Format file harus PDF atau Gambar screenshot (PNG, JPG, WEBP).');
+        toast.error(copy.toastInvalidFormat);
         return;
       }
       if (file.size > MAX_UPLOAD_BYTES) {
-        toast.error('Ukuran file maksimal 10 MB.');
+        toast.error(copy.toastMaxSize);
         return;
       }
       try {
@@ -208,12 +452,12 @@ const FlightBookingForm = () => {
           dataUrl,
           isImage: resolvedMime.startsWith('image/')
         });
-        toast.success(`Lampiran "${file.name || 'Screenshot'}" siap di-parse AI.`);
+        toast.success(copy.toastFileReady(file.name));
       } catch (err) {
-        toast.error(err?.message || 'Gagal membaca file.');
+        toast.error(err?.message === 'READ_FAILED' || !err?.message ? copy.toastReadFail : err.message);
       }
     },
-    [toast]
+    [toast, copy]
   );
 
   // Global Ctrl+V clipboard screenshot paste support!
@@ -236,7 +480,10 @@ const FlightBookingForm = () => {
     return () => window.removeEventListener('paste', handlePaste);
   }, [handleAttachFile]);
 
-  const enrichedSegments = useMemo(() => computeEnrichedSegments(form.segments), [form.segments]);
+  const enrichedSegments = useMemo(
+    () => computeEnrichedSegments(form.segments, lang),
+    [form.segments, lang]
+  );
   const autoAirlinesSummary = useMemo(
     () => summarizeAirlinesFromSegments(enrichedSegments),
     [enrichedSegments]
@@ -335,11 +582,11 @@ const FlightBookingForm = () => {
         : null;
 
     if (!nextPax && !nextSegs) {
-      toast.warning('AI tidak menemukan nama penumpang atau segmen penerbangan yang valid.');
+      toast.warning(copy.toastNoPaxOrSeg);
       return;
     }
 
-    const enrichedPreview = nextSegs ? computeEnrichedSegments(nextSegs) : [];
+    const enrichedPreview = nextSegs ? computeEnrichedSegments(nextSegs, lang) : [];
     const autoAirlines = nextSegs ? summarizeAirlinesFromSegments(enrichedPreview) : '';
 
     // Detect baggage hint if present (e.g. "2PC" -> piece, "30K" -> weight)
@@ -369,21 +616,20 @@ const FlightBookingForm = () => {
           : {})
     }));
 
-    const paxMsg = nextPax ? `${nextPax.length} penumpang` : '0 penumpang (isi manual)';
-    const segMsg = nextSegs ? `${nextSegs.length} segmen` : '0 segmen';
+    const paxMsg = copy.paxCountMsg(nextPax ? nextPax.length : 0);
+    const segMsg = copy.segCountMsg(nextSegs ? nextSegs.length : 0);
     const summaryText =
-      parsed?.summary ||
-      `${sourceLabel}: berhasil mengekstrak ${paxMsg} dan ${segMsg}${autoAirlines ? ` (${autoAirlines})` : ''}.`;
+      parsed?.summary || copy.parseSuccessText(sourceLabel, paxMsg, segMsg, autoAirlines);
 
     setAiStatusBanner({ tone: 'success', text: summaryText });
-    toast.success(`AI Auto-Parse selesai: ${paxMsg} & ${segMsg}!`);
+    toast.success(copy.parseSuccessToast(paxMsg, segMsg));
   };
 
   const handleParseWithAi = async () => {
     const hasText = rawTextInput.trim().length > 0;
     const hasFile = Boolean(attachedFile?.dataUrl);
     if (!hasText && !hasFile) {
-      toast.warning('Tempel teks reservasi GDS, paste screenshot (Ctrl+V), atau unggah file PDF/Gambar terlebih dahulu.');
+      toast.warning(copy.toastNeedInput);
       return;
     }
 
@@ -406,7 +652,8 @@ const FlightBookingForm = () => {
           textInput: hasText ? rawTextInput.trim() : undefined,
           fileBase64: hasFile ? attachedFile.dataUrl : undefined,
           mimeType: hasFile ? attachedFile.mimeType : undefined,
-          fileName: hasFile ? attachedFile.name : undefined
+          fileName: hasFile ? attachedFile.name : undefined,
+          language: lang
         })
       });
 
@@ -416,25 +663,25 @@ const FlightBookingForm = () => {
         return;
       }
 
-      throw new Error(payload.error || 'AI tidak merespons');
+      throw new Error(payload.error || copy.aiNoResponse);
     } catch (err) {
       console.warn('[Flight AI Parse] Falling back to local GDS parser:', err?.message);
       if (hasText) {
-        const localParsed = parseGdsTextFallback(rawTextInput);
+        const localParsed = parseGdsTextFallback(rawTextInput, new Date(), lang);
         if (localParsed.segments.length > 0 || localParsed.passengers.length > 0) {
-          applyParsedResultToForm(localParsed, 'Parser GDS Lokal (Fallback)');
+          applyParsedResultToForm(localParsed, copy.fallbackSource);
           setAiStatusBanner({
             tone: 'warning',
-            text: `Mode fallback lokal aktif (${err?.message || 'AI sibuk'}): ${localParsed.summary}`
+            text: copy.fallbackBanner(err?.message, localParsed.summary)
           });
           return;
         }
       }
       setAiStatusBanner({
         tone: 'error',
-        text: err?.message || 'Gagal memproses data reservasi dengan AI.'
+        text: err?.message || copy.aiFailMsg
       });
-      toast.error(err?.message || 'Gagal memproses data reservasi dengan AI.');
+      toast.error(err?.message || copy.aiFailMsg);
     } finally {
       setIsParsingAi(false);
     }
@@ -445,10 +692,10 @@ const FlightBookingForm = () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedWa(true);
-      toast.success('Format pemesanan tiket disalin! Siap tempel ke WhatsApp / Chat.');
+      toast.success(copy.toastWaCopied);
       setTimeout(() => setCopiedWa(false), 2200);
     } catch {
-      toast.error('Tidak dapat mengakses clipboard browser.');
+      toast.error(copy.toastClipboardFail);
     }
   };
 
@@ -470,10 +717,10 @@ const FlightBookingForm = () => {
     setIsGeneratingPdf(true);
     try {
       const { fileName } = await generateFlightBookingPdf(form);
-      toast.success(`PDF berhasil diunduh: ${fileName}`);
+      toast.success(copy.toastPdfDownloaded(fileName));
     } catch (err) {
       console.error('Flight PDF export failed:', err);
-      toast.error(`Gagal membuat PDF: ${err?.message || 'Terjadi kesalahan'}`);
+      toast.error(copy.toastPdfFail(err?.message));
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -485,7 +732,7 @@ const FlightBookingForm = () => {
       await printFlightBookingPdf(form);
     } catch (err) {
       console.error('Flight PDF print failed:', err);
-      toast.error(`Gagal menyiapkan cetakan: ${err?.message || 'Terjadi kesalahan'}`);
+      toast.error(copy.toastPrintFail(err?.message));
     } finally {
       setIsPrinting(false);
     }
@@ -497,7 +744,7 @@ const FlightBookingForm = () => {
 
   const performResetForm = () => {
     setShowResetConfirm(false);
-    setForm(createInitialForm(form.staffName || defaultStaffName));
+    setForm(createInitialForm(form.staffName || defaultStaffName, lang));
     setRawTextInput('');
     setAttachedFile(null);
     setAiStatusBanner(null);
@@ -506,8 +753,64 @@ const FlightBookingForm = () => {
     } catch {
       // ignore
     }
-    toast.info('Form pemesanan tiket dikosongkan.');
+    toast.info(copy.toastResetDone);
   };
+
+  const renderLanguageSwitcher = (compact = false) => (
+    <div
+      role="group"
+      aria-label={copy.languageLabel}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '2px',
+        padding: compact ? '2px' : '3px',
+        borderRadius: '8px',
+        background: 'var(--bg-surface)',
+        border: '1px solid var(--border)'
+      }}
+    >
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          padding: compact ? '0 5px' : '0 6px',
+          fontSize: '0.7rem',
+          fontWeight: 700,
+          color: 'var(--text-muted)'
+        }}
+      >
+        <Languages size={13} color={neonBlue} />
+        {!compact && <span>{copy.languageLabel}:</span>}
+      </span>
+      {[
+        { code: 'id', label: 'ID', title: 'Bahasa Indonesia' },
+        { code: 'en', label: 'EN', title: 'English' }
+      ].map((opt) => (
+        <button
+          key={opt.code}
+          type="button"
+          title={opt.title}
+          aria-pressed={lang === opt.code}
+          onClick={() => updateField('language', opt.code)}
+          style={{
+            border: 'none',
+            borderRadius: '6px',
+            padding: compact ? '3px 8px' : '4px 9px',
+            fontSize: '0.72rem',
+            fontWeight: 800,
+            cursor: 'pointer',
+            background: lang === opt.code ? neonBlue : 'transparent',
+            color: lang === opt.code ? '#ffffff' : 'var(--text-muted)',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
 
   const sectionCardStyle = {
     background: 'var(--glass-bg, var(--bg-card))',
@@ -577,29 +880,32 @@ const FlightBookingForm = () => {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                   <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Plane size={22} color={neonBlue} /> Form Pemesanan Tiket Pesawat (AI Parser)
+                    <Plane size={22} color={neonBlue} /> {copy.pageTitle}
                   </h1>
                   <span
                     className="badge badge-info"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '0.32rem', fontSize: '0.72rem' }}
                   >
-                    <Sparkles size={12} /> Screenshot · PDF · Teks GDS
+                    <Sparkles size={12} /> {copy.formatBadge}
                   </span>
                 </div>
                 <p style={{ margin: '0.35rem 0 0', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  Tempel screenshot (<kbd>Ctrl+V</kbd>), unggah PDF, atau paste teks PNR — AI otomatis mengisi penumpang, detail bandara, durasi transit, peringatan dinihari H-1, dan tanggal tiba (+1/+2).
+                  {copy.subtitlePrefix}
+                  <kbd>Ctrl+V</kbd>
+                  {copy.subtitleSuffix}
                 </p>
               </div>
 
-              {/* Action Buttons */}
+              {/* Action Buttons & Output Language Switcher */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {renderLanguageSwitcher()}
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={handleResetForm}
                   style={{ fontSize: '0.8rem', padding: '0.5rem 0.85rem' }}
                 >
-                  <RotateCcw size={15} /> Reset
+                  <RotateCcw size={15} /> {copy.btnReset}
                 </button>
                 <button
                   type="button"
@@ -608,7 +914,7 @@ const FlightBookingForm = () => {
                   style={{ fontSize: '0.8rem', padding: '0.5rem 0.85rem' }}
                 >
                   {copiedWa ? <Check size={15} color="#10b981" /> : <Copy size={15} />}
-                  {copiedWa ? 'Tersalin' : 'Salin Teks WA'}
+                  {copiedWa ? copy.btnCopiedWa : copy.btnCopyWa}
                 </button>
                 <button
                   type="button"
@@ -621,7 +927,7 @@ const FlightBookingForm = () => {
                     color: isLight ? '#047857' : '#34d399'
                   }}
                 >
-                  <MessageCircle size={15} /> Kirim WA
+                  <MessageCircle size={15} /> {copy.btnSendWa}
                 </button>
                 <button
                   type="button"
@@ -629,7 +935,7 @@ const FlightBookingForm = () => {
                   onClick={handleOpenEmail}
                   style={{ fontSize: '0.8rem', padding: '0.5rem 0.85rem' }}
                 >
-                  <Mail size={15} /> Email
+                  <Mail size={15} /> {copy.btnEmail}
                 </button>
                 <button
                   type="button"
@@ -638,7 +944,7 @@ const FlightBookingForm = () => {
                   disabled={isPrinting}
                   style={{ fontSize: '0.8rem', padding: '0.5rem 0.85rem' }}
                 >
-                  <Printer size={15} /> {isPrinting ? 'Menyiapkan...' : 'Cetak'}
+                  <Printer size={15} /> {isPrinting ? copy.btnPrinting : copy.btnPrint}
                 </button>
                 <button
                   type="button"
@@ -648,7 +954,7 @@ const FlightBookingForm = () => {
                   style={{ fontSize: '0.82rem', padding: '0.52rem 1.05rem', fontWeight: 700 }}
                 >
                   <FileDown size={16} />
-                  {isGeneratingPdf ? 'Membuat PDF...' : 'Download PDF'}
+                  {isGeneratingPdf ? copy.btnDownloadingPdf : copy.btnDownloadPdf}
                 </button>
               </div>
             </div>
@@ -678,7 +984,7 @@ const FlightBookingForm = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Sparkles size={17} color={neonBlue} />
                       <h2 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        AI Auto-Parse Reservasi (Screenshot / PDF / Teks)
+                        {copy.aiTitle}
                       </h2>
                     </div>
                     <button
@@ -687,7 +993,7 @@ const FlightBookingForm = () => {
                       onClick={() => setRawTextInput(SAMPLE_GDS_DEMO)}
                       style={{ fontSize: '0.72rem', padding: '0.26rem 0.65rem' }}
                     >
-                      <ClipboardPaste size={12} /> Isi Contoh GDS
+                      <ClipboardPaste size={12} /> {copy.aiSampleBtn}
                     </button>
                   </div>
 
@@ -750,7 +1056,7 @@ const FlightBookingForm = () => {
                               {attachedFile.name}
                             </div>
                             <div style={{ fontSize: '0.7rem', color: '#10b981', fontWeight: 600 }}>
-                              {attachedFile.isImage ? 'Screenshot / Gambar siap di-parse' : 'File PDF siap di-parse'} ({Math.max(1, Math.round(attachedFile.size / 1024))} KB)
+                              {attachedFile.isImage ? copy.aiFileImageReady : copy.aiFilePdfReady} ({Math.max(1, Math.round(attachedFile.size / 1024))} KB)
                             </div>
                           </div>
                         </div>
@@ -774,7 +1080,7 @@ const FlightBookingForm = () => {
                             cursor: 'pointer',
                             flexShrink: 0
                           }}
-                          title="Hapus lampiran"
+                          title={copy.aiRemoveFile}
                         >
                           <X size={14} />
                         </button>
@@ -787,7 +1093,10 @@ const FlightBookingForm = () => {
                           <FileText size={17} />
                         </div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          <strong style={{ color: 'var(--text-main)' }}>Tempel Screenshot (Ctrl+V)</strong> atau klik / tarik file <strong>PDF / PNG / JPG</strong> ke sini
+                          <strong style={{ color: 'var(--text-main)' }}>{copy.aiDropPrefix}</strong>
+                          {copy.aiDropMid}
+                          <strong>{copy.aiDropBold}</strong>
+                          {copy.aiDropSuffix}
                         </div>
                       </div>
                     )}
@@ -806,12 +1115,12 @@ const FlightBookingForm = () => {
 
                   {/* Pure Text Reservation Paste Box */}
                   <div style={{ marginBottom: '0.75rem' }}>
-                    <label style={labelStyle}>Atau Paste Teks Reservasi Murni (Galileo / Amadeus / Sabre / Itinerary)</label>
+                    <label style={labelStyle}>{copy.aiTextLabel}</label>
                     <textarea
                       rows={4}
                       value={rawTextInput}
                       onChange={(e) => setRawTextInput(e.target.value)}
-                      placeholder={`Contoh:\n1.1SANTOSO/BUDI MR\n1  BR 238 S 25NOV 3*CGKTPE 1440 2100\n2  BR 028 S 25NOV 3*TPESFO 2330 1840`}
+                      placeholder={copy.aiTextPlaceholder}
                       className="font-mono"
                       style={{
                         ...inputStyle,
@@ -825,7 +1134,7 @@ const FlightBookingForm = () => {
 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Info size={12} /> Bisa gunakan teks saja, gambar/PDF saja, atau keduanya bersamaan.
+                      <Info size={12} /> {copy.aiHint}
                     </span>
                     <button
                       type="button"
@@ -847,11 +1156,11 @@ const FlightBookingForm = () => {
                     >
                       {isParsingAi ? (
                         <>
-                          <Loader2 size={15} className="spin" /> Memproses AI...
+                          <Loader2 size={15} className="spin" /> {copy.aiParsingBtn}
                         </>
                       ) : (
                         <>
-                          <Sparkles size={15} /> Parse Reservasi dengan AI
+                          <Sparkles size={15} /> {copy.aiParseBtn}
                         </>
                       )}
                     </button>
@@ -897,10 +1206,10 @@ const FlightBookingForm = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <FileText size={16} color={neonBlue} />
                       <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        1. Kode Booking &amp; Kontak Customer
+                        {copy.sec1Title}
                       </h2>
                     </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Input Manual</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{copy.sec1Badge}</span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
@@ -927,17 +1236,17 @@ const FlightBookingForm = () => {
                       />
                     </div>
                     <div>
-                      <label style={labelStyle}>No. WhatsApp Customer (Opsional)</label>
+                      <label style={labelStyle}>{copy.whatsappLabel}</label>
                       <input
                         type="text"
                         value={form.customerPhone}
                         onChange={(e) => updateField('customerPhone', e.target.value)}
-                        placeholder="0812... (untuk shortcut Kirim WA)"
+                        placeholder={copy.whatsappPlaceholder}
                         style={inputStyle}
                       />
                     </div>
                     <div>
-                      <label style={labelStyle}>Email Customer (Opsional)</label>
+                      <label style={labelStyle}>{copy.emailLabel}</label>
                       <input
                         type="email"
                         value={form.customerEmail}
@@ -955,11 +1264,11 @@ const FlightBookingForm = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Users size={16} color="#10b981" />
                       <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        2. Passenger Name (Sesuai Paspor)
+                        {copy.sec2Title}
                       </h2>
                     </div>
                     <span className="badge badge-primary" style={{ fontSize: '0.72rem', fontWeight: 700 }}>
-                      Total: {activePax.length} Penumpang
+                      {copy.sec2Total(activePax.length)}
                     </span>
                   </div>
 
@@ -990,7 +1299,7 @@ const FlightBookingForm = () => {
                           type="text"
                           value={pax.fullName}
                           onChange={(e) => updatePassenger(idx, 'fullName', e.target.value.toUpperCase())}
-                          placeholder={`Nama Penumpang ${idx + 1} (sesuai paspor)`}
+                          placeholder={copy.paxNamePlaceholder(idx)}
                           style={{ ...inputStyle, textTransform: 'uppercase', fontWeight: 600 }}
                         />
 
@@ -999,16 +1308,16 @@ const FlightBookingForm = () => {
                           onChange={(e) => updatePassenger(idx, 'paxType', e.target.value)}
                           style={{ ...inputStyle, padding: '0.46rem 0.45rem' }}
                         >
-                          <option value="ADT">Dewasa</option>
-                          <option value="CHD">Anak</option>
-                          <option value="INF">Bayi</option>
+                          <option value="ADT">{copy.paxAdult}</option>
+                          <option value="CHD">{copy.paxChild}</option>
+                          <option value="INF">{copy.paxInfant}</option>
                         </select>
 
                         <button
                           type="button"
                           className="icon-action-btn danger"
                           onClick={() => removePassenger(idx)}
-                          title="Hapus penumpang"
+                          title={copy.removePaxTitle}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1022,7 +1331,7 @@ const FlightBookingForm = () => {
                     onClick={addPassenger}
                     style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem' }}
                   >
-                    <Plus size={14} /> Tambah Penumpang
+                    <Plus size={14} /> {copy.addPaxBtn}
                   </button>
                 </section>
 
@@ -1032,7 +1341,7 @@ const FlightBookingForm = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Plane size={16} color={neonBlue} />
                       <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        3. Flight Detail ({enrichedSegments.length} Segmen)
+                        {copy.sec3Title(enrichedSegments.length)}
                       </h2>
                     </div>
                     <button
@@ -1041,20 +1350,20 @@ const FlightBookingForm = () => {
                       onClick={addSegment}
                       style={{ fontSize: '0.75rem', padding: '0.32rem 0.72rem' }}
                     >
-                      <Plus size={13} /> Tambah Segmen
+                      <Plus size={13} /> {copy.addSegBtn}
                     </button>
                   </div>
 
                   {/* Auto-detected Airlines Display */}
                   <div style={{ marginBottom: '0.9rem' }}>
                     <label style={labelStyle}>
-                      Airlines (Auto dari 2 kode maskapai, dapat disesuaikan)
+                      {copy.airlinesLabel}
                     </label>
                     <input
                       type="text"
                       value={form.airlinesLabel || autoAirlinesSummary}
                       onChange={(e) => updateField('airlinesLabel', e.target.value)}
-                      placeholder="Otomatis terisi dari kode maskapai (misal: EVA Air (BR))"
+                      placeholder={copy.airlinesPlaceholder}
                       style={{ ...inputStyle, fontWeight: 700 }}
                     />
                   </div>
@@ -1085,7 +1394,7 @@ const FlightBookingForm = () => {
                                     fontWeight: 800
                                   }}
                                 >
-                                  Segmen #{idx + 1}
+                                  {copy.segChip(idx)}
                                 </span>
                                 {info.airlineName && (
                                   <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-main)' }}>
@@ -1102,7 +1411,7 @@ const FlightBookingForm = () => {
                                 type="button"
                                 className="icon-action-btn danger"
                                 onClick={() => removeSegment(idx)}
-                                title="Hapus segmen"
+                                title={copy.removeSegTitle}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -1111,7 +1420,7 @@ const FlightBookingForm = () => {
                             {/* Row 1: Airline Code, Flight No, Class, Date */}
                             <div style={{ display: 'grid', gridTemplateColumns: '78px 92px 66px 1fr', gap: '0.45rem', marginBottom: '0.5rem' }}>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Kode (2)</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblCode}</label>
                                 <input
                                   type="text"
                                   maxLength={2}
@@ -1127,7 +1436,7 @@ const FlightBookingForm = () => {
                                 />
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>No. Flight</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblFlightNo}</label>
                                 <input
                                   type="text"
                                   className="font-mono"
@@ -1138,7 +1447,7 @@ const FlightBookingForm = () => {
                                 />
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Class</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblClass}</label>
                                 <input
                                   type="text"
                                   maxLength={2}
@@ -1150,7 +1459,7 @@ const FlightBookingForm = () => {
                                 />
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Tanggal Berangkat</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblDepDate}</label>
                                 <input
                                   type="date"
                                   value={seg.departureDate}
@@ -1163,7 +1472,7 @@ const FlightBookingForm = () => {
                             {/* Row 2: Origin, Destination, Dep Time, Arr Time, Day Offset (+1/+2) */}
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 86px 86px 104px', gap: '0.45rem' }}>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Dari (Kode IATA)</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblOrigin}</label>
                                 <input
                                   type="text"
                                   maxLength={3}
@@ -1180,7 +1489,7 @@ const FlightBookingForm = () => {
                                 )}
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Tujuan (Kode IATA)</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblDest}</label>
                                 <input
                                   type="text"
                                   maxLength={3}
@@ -1197,7 +1506,7 @@ const FlightBookingForm = () => {
                                 )}
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Jam Brkt</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblDepTime}</label>
                                 <input
                                   type="text"
                                   className="font-mono"
@@ -1208,7 +1517,7 @@ const FlightBookingForm = () => {
                                 />
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Jam Tiba</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblArrTime}</label>
                                 <input
                                   type="text"
                                   className="font-mono"
@@ -1219,20 +1528,20 @@ const FlightBookingForm = () => {
                                 />
                               </div>
                               <div>
-                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>Tiba (+Hari)</label>
+                                <label style={{ ...labelStyle, fontSize: '0.68rem' }}>{copy.lblArrOffset}</label>
                                 <select
                                   value={Number(seg.arrivalDayOffset) || 0}
                                   onChange={(e) => updateSegment(idx, 'arrivalDayOffset', parseInt(e.target.value, 10) || 0)}
                                   style={{ ...inputStyle, padding: '0.42rem 0.4rem' }}
                                 >
-                                  <option value={0}>Hari sama</option>
-                                  <option value={1}>+1 Hari</option>
-                                  <option value={2}>+2 Hari</option>
-                                  <option value={-1}>-1 Hari</option>
+                                  <option value={0}>{copy.daySame}</option>
+                                  <option value={1}>{copy.dayPlus1}</option>
+                                  <option value={2}>{copy.dayPlus2}</option>
+                                  <option value={-1}>{copy.dayMinus1}</option>
                                 </select>
                                 {info.arrivalDayOffset !== 0 && info.arrivalDate && (
                                   <div style={{ fontSize: '0.66rem', color: '#f59e0b', marginTop: '2px', fontWeight: 700 }}>
-                                    Tiba {formatDateShortId(info.arrivalDate)}
+                                    {copy.arrPrefix}{formatDateShort(info.arrivalDate, lang)}
                                   </div>
                                 )}
                               </div>
@@ -1258,7 +1567,7 @@ const FlightBookingForm = () => {
                                   <AlertTriangle size={13} />
                                   {info.showDinihariNotice
                                     ? info.dinihariNoticeText
-                                    : 'Peringatan Dinihari H-1 disembunyikan'}
+                                    : copy.dinihariHidden}
                                 </span>
                                 <button
                                   type="button"
@@ -1272,7 +1581,7 @@ const FlightBookingForm = () => {
                                     cursor: 'pointer'
                                   }}
                                 >
-                                  {info.showDinihariNotice ? 'Sembunyikan' : 'Tampilkan'}
+                                  {info.showDinihariNotice ? copy.hideText : copy.showText}
                                 </button>
                               </div>
                             )}
@@ -1296,7 +1605,7 @@ const FlightBookingForm = () => {
                                 }}
                               >
                                 <Clock size={12} />
-                                Transit di {info.transitAirportDetail} selama {info.transitAfterLabel}
+                                {copy.transitPill(info.transitAirportDetail, info.transitAfterLabel)}
                               </span>
                             </div>
                           )}
@@ -1312,17 +1621,17 @@ const FlightBookingForm = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <DollarSign size={16} color="#10b981" />
                       <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        4. Harga Tiket (Manual Input)
+                        {copy.sec4Title}
                       </h2>
                     </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Kosongkan kategori yang tidak diperlukan</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{copy.sec4Hint}</span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem' }}>
                     {[
-                      { key: 'priceAdult', label: 'Dewasa (IDR / Pax)' },
-                      { key: 'priceChild', label: 'Anak (IDR / Pax)' },
-                      { key: 'priceInfant', label: 'Bayi (IDR / Pax)' }
+                      { key: 'priceAdult', label: copy.priceAdultLbl },
+                      { key: 'priceChild', label: copy.priceChildLbl },
+                      { key: 'priceInfant', label: copy.priceInfantLbl }
                     ].map((tier) => (
                       <div key={tier.key}>
                         <label style={labelStyle}>{tier.label}</label>
@@ -1361,7 +1670,7 @@ const FlightBookingForm = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <ShieldCheck size={16} color="#f59e0b" />
                       <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        5. Ketentuan &amp; Syarat Tiket
+                        {copy.sec5Title}
                       </h2>
                     </div>
                   </div>
@@ -1370,7 +1679,7 @@ const FlightBookingForm = () => {
                     {/* 5a. Batas Pembayaran / Batas Issued */}
                     <div style={{ padding: '0.8rem', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
                       <label style={{ ...labelStyle, color: 'var(--text-main)', marginBottom: '0.45rem' }}>
-                        Batas Pembayaran / Batas Issued
+                        {copy.timeLimitLbl}
                       </label>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 85px', gap: '0.5rem' }}>
                         <input
@@ -1404,7 +1713,7 @@ const FlightBookingForm = () => {
                     <div style={{ padding: '0.8rem', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
                         <label style={{ ...labelStyle, color: 'var(--text-main)', margin: 0, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                          <Luggage size={14} color={neonBlue} /> Ketentuan Bagasi
+                          <Luggage size={14} color={neonBlue} /> {copy.baggageLbl}
                         </label>
                         <div style={{ display: 'inline-flex', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-card)' }}>
                           <button
@@ -1420,7 +1729,7 @@ const FlightBookingForm = () => {
                               color: form.baggageConcept === 'weight' ? '#ffffff' : 'var(--text-muted)'
                             }}
                           >
-                            Konsep Berat (Kg)
+                            {copy.baggageWeightBtn}
                           </button>
                           <button
                             type="button"
@@ -1435,14 +1744,14 @@ const FlightBookingForm = () => {
                               color: form.baggageConcept === 'piece' ? '#ffffff' : 'var(--text-muted)'
                             }}
                           >
-                            Konsep Pieces (Pcs)
+                            {copy.baggagePieceBtn}
                           </button>
                         </div>
                       </div>
 
                       {form.baggageConcept === 'weight' ? (
                         <div>
-                          <label style={labelStyle}>Total Berat Bagasi (Kg)</label>
+                          <label style={labelStyle}>{copy.baggageWeightInput}</label>
                           <div style={{ position: 'relative', maxWidth: '200px' }}>
                             <input
                               type="number"
@@ -1460,7 +1769,7 @@ const FlightBookingForm = () => {
                       ) : (
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
                           <div>
-                            <label style={labelStyle}>Jumlah Piece (Pcs)</label>
+                            <label style={labelStyle}>{copy.baggagePieceCount}</label>
                             <div style={{ position: 'relative' }}>
                               <input
                                 type="number"
@@ -1476,7 +1785,7 @@ const FlightBookingForm = () => {
                             </div>
                           </div>
                           <div>
-                            <label style={labelStyle}>Berat per Piece (Kg)</label>
+                            <label style={labelStyle}>{copy.baggagePieceWeight}</label>
                             <div style={{ position: 'relative' }}>
                               <input
                                 type="number"
@@ -1502,7 +1811,7 @@ const FlightBookingForm = () => {
                     <div style={{ padding: '0.8rem', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
                         <label style={{ ...labelStyle, color: 'var(--text-main)', margin: 0 }}>
-                          Ketentuan Perubahan Jadwal (Reissue / Change)
+                          {copy.changeLbl}
                         </label>
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: form.isNonChangeable ? '#ef4444' : 'var(--text-muted)', cursor: 'pointer' }}>
                           <input
@@ -1511,7 +1820,7 @@ const FlightBookingForm = () => {
                             onChange={(e) => updateField('isNonChangeable', e.target.checked)}
                             style={{ width: '15px', height: '15px', accentColor: '#ef4444', cursor: 'pointer' }}
                           />
-                          Tidak dapat diubah (Ticket nonchangeable)
+                          {copy.nonChangeCheck}
                         </label>
                       </div>
 
@@ -1534,7 +1843,7 @@ const FlightBookingForm = () => {
                             className="font-mono"
                             value={formatNumberWithCommas(form.changePenaltyAmount)}
                             onChange={(e) => updateField('changePenaltyAmount', String(parseAmountNumber(e.target.value) || ''))}
-                            placeholder="Nominal penalty ubah jadwal..."
+                            placeholder={copy.changePlaceholder}
                             style={{ ...inputStyle, fontWeight: 700 }}
                           />
                         </div>
@@ -1548,7 +1857,7 @@ const FlightBookingForm = () => {
                     <div style={{ padding: '0.8rem', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
                         <label style={{ ...labelStyle, color: 'var(--text-main)', margin: 0 }}>
-                          Ketentuan Refund / Pembatalan
+                          {copy.refundLbl}
                         </label>
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: form.isNonRefundable ? '#ef4444' : 'var(--text-muted)', cursor: 'pointer' }}>
                           <input
@@ -1557,7 +1866,7 @@ const FlightBookingForm = () => {
                             onChange={(e) => updateField('isNonRefundable', e.target.checked)}
                             style={{ width: '15px', height: '15px', accentColor: '#ef4444', cursor: 'pointer' }}
                           />
-                          Tidak dapat direfund (Ticket nonrefundable)
+                          {copy.nonRefundCheck}
                         </label>
                       </div>
 
@@ -1580,7 +1889,7 @@ const FlightBookingForm = () => {
                             className="font-mono"
                             value={formatNumberWithCommas(form.refundPenaltyAmount)}
                             onChange={(e) => updateField('refundPenaltyAmount', String(parseAmountNumber(e.target.value) || ''))}
-                            placeholder="Nominal penalty refund..."
+                            placeholder={copy.refundPlaceholder}
                             style={{ ...inputStyle, fontWeight: 700 }}
                           />
                         </div>
@@ -1592,17 +1901,17 @@ const FlightBookingForm = () => {
 
                     {/* 5e. Standard Passport & Immigration Clause (Locked/Auto) + Extra Notes */}
                     <div style={{ padding: '0.75rem 0.85rem', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: '0.75rem', color: 'var(--text-main)', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#10b981' }}>Ketentuan Paspor / Visa (Otomatis Tercantum):</strong>{' '}
-                      {DEFAULT_PASSPORT_CLAUSE}
+                      <strong style={{ color: '#10b981' }}>{copy.passportTitle}</strong>{' '}
+                      {getPassportClause(lang)}
                     </div>
 
                     <div>
-                      <label style={labelStyle}>Catatan Tambahan (Opsional)</label>
+                      <label style={labelStyle}>{copy.extraNotesLbl}</label>
                       <textarea
                         rows={2}
                         value={form.extraNotes}
                         onChange={(e) => updateField('extraNotes', e.target.value)}
-                        placeholder="Catatan tambahan seperti kursi, permintaan makanan (meal request), atau info transfer..."
+                        placeholder={copy.extraNotesPlaceholder}
                         style={{ ...inputStyle, resize: 'vertical' }}
                       />
                     </div>
@@ -1637,30 +1946,33 @@ const FlightBookingForm = () => {
                   <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
                     Live Preview Output
                   </span>
-                  <div style={{ display: 'inline-flex', gap: '0.3rem', background: 'var(--bg-card)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border)' }}>
-                    {[
-                      { id: 'whatsapp', label: 'Teks WA' },
-                      { id: 'document', label: 'Dokumen A4' },
-                      { id: 'both', label: 'Keduanya' }
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setPreviewMode(tab.id)}
-                        style={{
-                          border: 'none',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '0.74rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          background: previewMode === tab.id ? neonBlue : 'transparent',
-                          color: previewMode === tab.id ? '#ffffff' : 'var(--text-muted)'
-                        }}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    {renderLanguageSwitcher(true)}
+                    <div style={{ display: 'inline-flex', gap: '0.3rem', background: 'var(--bg-card)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                      {[
+                        { id: 'whatsapp', label: copy.tabWa },
+                        { id: 'document', label: copy.tabDoc },
+                        { id: 'both', label: copy.tabBoth }
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setPreviewMode(tab.id)}
+                          style={{
+                            border: 'none',
+                            borderRadius: '6px',
+                            padding: '4px 10px',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: previewMode === tab.id ? neonBlue : 'transparent',
+                            color: previewMode === tab.id ? '#ffffff' : 'var(--text-muted)'
+                          }}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -1673,10 +1985,10 @@ const FlightBookingForm = () => {
 
       <ConfirmModal
         isOpen={showResetConfirm}
-        title="Reset Form Pemesanan Tiket?"
-        message="Reset seluruh isian form pemesanan tiket untuk customer baru?"
-        confirmText="Ya, Reset Form"
-        cancelText="Batal"
+        title={copy.resetModalTitle}
+        message={copy.resetModalMsg}
+        confirmText={copy.resetConfirmBtn}
+        cancelText={copy.resetCancelBtn}
         confirmVariant="warning"
         onConfirm={performResetForm}
         onCancel={() => setShowResetConfirm(false)}

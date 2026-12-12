@@ -4,6 +4,7 @@ import {
   buildDocumentEmailHtml
 } from '../src/utils/emailTemplateBuilder.js';
 import { dispatchTransactionalEmail, getLocalDateStr } from './mailer.js';
+import { resolveEffectiveSmtpConfig } from './emailSettings.js';
 import { logger } from './logger.js';
 
 const OPERATIONAL_INTERVALS = new Set([30, 15, 7, 5, 3, 2, 1, 0]);
@@ -58,12 +59,12 @@ export async function runServerDailyReminders({ supabaseAdmin, overrideRecipient
     return { success: true, skipped: true, reason: 'Reminders disabled in global settings.' };
   }
 
+  const effectiveSmtp = await resolveEffectiveSmtpConfig({ supabaseAdmin });
   const targetRecipient = (
     overrideRecipient ||
     settings.notificationEmail ||
     process.env.REMINDER_RECIPIENT_EMAIL ||
-    settings.smtpUser ||
-    process.env.SMTP_USER ||
+    effectiveSmtp.user ||
     ''
   ).trim();
 
@@ -71,15 +72,7 @@ export async function runServerDailyReminders({ supabaseAdmin, overrideRecipient
     return { success: true, skipped: true, reason: 'No notification recipient email configured.' };
   }
 
-  const smtpConfig = settings.smtpUser && settings.smtpPass
-    ? {
-        host: settings.smtpHost,
-        port: settings.smtpPort,
-        user: settings.smtpUser,
-        pass: settings.smtpPass,
-        senderName: settings.smtpSenderName
-      }
-    : undefined;
+  const smtpConfig = effectiveSmtp.user && effectiveSmtp.pass ? effectiveSmtp : undefined;
 
   const appUrl = process.env.APP_URL || '';
   const operationalItems = [];

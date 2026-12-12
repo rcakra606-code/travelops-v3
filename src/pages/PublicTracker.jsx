@@ -6,7 +6,6 @@ import {
   Copy, Check, AlertCircle, Share2, RefreshCw, Sun, Moon,
   HelpCircle, MessageCircle, Compass
 } from 'lucide-react';
-import { supabase } from '../supabaseClient';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 
@@ -42,134 +41,21 @@ const PublicTracker = () => {
     const cleanCode = codeToTrack.trim();
 
     try {
-      // 1. First attempt: Query backend API if available
-      try {
-        const res = await fetch(`/api/public/track/${encodeURIComponent(cleanCode)}`);
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.data) {
-            setRecord(json.data);
-            setLoading(false);
-            return;
-          }
-        }
-      } catch {
-        // Fallback to direct Supabase query below
-      }
+      const res = await fetch(`/api/public/track/${encodeURIComponent(cleanCode)}`);
+      const json = await res.json().catch(() => ({}));
 
-      // 2. Fallback: Query Supabase directly
-      const { data: docs } = await supabase
-        .from('travelops_documents')
-        .select('*')
-        .or(`booking_code.eq.${cleanCode},invoice_number.eq.${cleanCode},shipping_resi.eq.${cleanCode},id.eq.${cleanCode}`)
-        .limit(1);
-
-      if (docs && docs.length > 0) {
-        const d = docs[0];
-        const safeApplicants = Array.isArray(d.applicants)
-          ? d.applicants
-              .map((a) => ({
-                fullName: String(a?.fullName || '').trim(),
-                category: String(a?.category || 'Adult').trim()
-              }))
-              .filter((a) => a.fullName)
-          : [];
-        setRecord({
-          type: 'document',
-          id: d.id,
-          docType: d.doc_type || 'Visa / Passport',
-          guestName: d.guest_name,
-          applicants: safeApplicants,
-          applicantCount: safeApplicants.length || 1,
-          country: d.country,
-          processType: d.process_type || 'Standard',
-          receiveDate: d.receive_date,
-          estimatedDone: d.estimated_done,
-          sendDate: d.send_date,
-          bookingCode: d.booking_code,
-          invoiceNumber: d.invoice_number,
-          shippingStatus: d.shipping_status || 'In Progress',
-          shippingMethod: d.shipping_method,
-          shippingCourier: d.shipping_courier,
-          shippingResi: d.shipping_resi,
-          shippingNotes: d.shipping_notes,
-          receivedStatus: d.received_status,
-          appointmentDate: d.appointment_date,
-          appointmentTime: d.appointment_time,
-          appointmentLocation: d.appointment_location
-        });
-        setLoading(false);
+      if (res.ok && json.success && json.data) {
+        setRecord(json.data);
         return;
       }
 
-      const { data: tours } = await supabase
-        .from('travelops_tours')
-        .select('*')
-        .or(`id.eq.${cleanCode},internals->>bookingCode.eq.${cleanCode},internals->>tourCode.eq.${cleanCode}`)
-        .limit(1);
-
-      if (tours && tours.length > 0) {
-        const t = tours[0];
-        setRecord({
-          type: 'tour',
-          id: t.id,
-          tourCode: t.internals?.tourCode || t.id,
-          bookingCode: t.internals?.bookingCode || t.id,
-          country: t.country,
-          category: t.category,
-          departureDate: t.departure_date,
-          returnDate: t.return_date,
-          paxCount: t.internals?.paxCount || 1,
-          status: t.status,
-          paxList: t.pax_info || []
-        });
-        setLoading(false);
+      if (res.status === 429) {
+        setError('RATE_LIMIT');
         return;
       }
 
-      const { data: hotels } = await supabase
-        .from('travelops_hotels')
-        .select('*')
-        .or(`confirmation_number.eq.${cleanCode},id.eq.${cleanCode}`)
-        .limit(1);
-
-      if (hotels && hotels.length > 0) {
-        const h = hotels[0];
-        setRecord({
-          type: 'hotel',
-          id: h.id,
-          hotelName: h.hotel_name,
-          region: h.region,
-          checkIn: h.check_in,
-          checkOut: h.check_out,
-          roomType: h.room_type,
-          confirmationNumber: h.confirmation_number,
-          status: h.status
-        });
-        setLoading(false);
-        return;
-      }
-
-      const { data: cruises } = await supabase
-        .from('travelops_cruises')
-        .select('*')
-        .or(`booking_ref.eq.${cleanCode},id.eq.${cleanCode}`)
-        .limit(1);
-
-      if (cruises && cruises.length > 0) {
-        const c = cruises[0];
-        setRecord({
-          type: 'cruise',
-          id: c.id,
-          shipName: c.ship_name,
-          cruiseBrand: c.cruise_brand,
-          bookingRef: c.booking_ref,
-          sailingStart: c.sailing_start,
-          sailingEnd: c.sailing_end,
-          route: c.route,
-          status: c.status
-        });
-        setLoading(false);
+      if (res.status >= 500) {
+        setError('CONNECTION_ERROR');
         return;
       }
 
@@ -535,12 +421,16 @@ const PublicTracker = () => {
                 </div>
                 <div>
                   <h3 style={{ margin: '0 0 0.3rem 0', fontSize: '1rem', fontWeight: '700', color: 'var(--text-main)' }}>
-                    {error === 'CONNECTION_ERROR'
+                    {error === 'RATE_LIMIT'
+                      ? 'Too many tracking searches right now'
+                      : error === 'CONNECTION_ERROR'
                       ? "We couldn't reach the tracking service right now"
                       : `We couldn't find a match for "${error}"`}
                   </h3>
                   <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-                    {error === 'CONNECTION_ERROR'
+                    {error === 'RATE_LIMIT'
+                      ? 'Please wait a few minutes before checking another booking code.'
+                      : error === 'CONNECTION_ERROR'
                       ? 'Please check your internet connection and try again in a few seconds.'
                       : 'Double-check for extra spaces or dashes on your receipt. If your booking was just created today, our team may still be registering it.'}
                   </p>
