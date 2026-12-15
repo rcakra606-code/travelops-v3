@@ -65,16 +65,24 @@ const AutoLogout = ({ children }) => {
     // Check if operator was already idle while away or tab was asleep
     try {
       const storedLastActivity = localStorage.getItem('travelops_last_activity');
-      if (storedLastActivity) {
-        const timeSince = Date.now() - parseInt(storedLastActivity, 10);
+      const parsedLastActivity = storedLastActivity ? Number.parseInt(storedLastActivity, 10) : NaN;
+      if (Number.isFinite(parsedLastActivity) && parsedLastActivity > 0) {
+        const timeSince = Date.now() - parsedLastActivity;
         if (timeSince >= idleTimeoutMs && !isLoggingOutRef.current) {
           isLoggingOutRef.current = true;
+          try {
+            localStorage.removeItem('travelops_last_activity');
+          } catch {
+            // Ignore
+          }
           logout('Session expired due to inactivity while away.');
           return;
         }
-        lastActivityTime.current = parseInt(storedLastActivity, 10);
+        lastActivityTime.current = parsedLastActivity;
       } else {
-        localStorage.setItem('travelops_last_activity', Date.now().toString());
+        const now = Date.now();
+        lastActivityTime.current = now;
+        localStorage.setItem('travelops_last_activity', now.toString());
       }
     } catch {
       // Storage unavailable
@@ -127,6 +135,11 @@ const AutoLogout = ({ children }) => {
       if (!isLoggingOutRef.current) {
         isLoggingOutRef.current = true;
         setShowWarning(false);
+        try {
+          localStorage.removeItem('travelops_last_activity');
+        } catch {
+          // Ignore
+        }
         logout('Session expired due to inactivity.');
       }
       return;

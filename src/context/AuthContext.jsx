@@ -1,8 +1,35 @@
-import { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import { logSystemAction } from '../utils/logger';
 
 const AuthContext = createContext();
+
+const LAST_ACTIVITY_KEY = 'travelops_last_activity';
+const LOGOUT_REASON_KEY = 'travelops_logout_reason';
+
+function clearLastActivity() {
+  try {
+    localStorage.removeItem(LAST_ACTIVITY_KEY);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function refreshLastActivity() {
+  try {
+    localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function clearLogoutReason() {
+  try {
+    sessionStorage.removeItem(LOGOUT_REASON_KEY);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
 
 async function hashSessionToken(rawToken) {
   if (!rawToken) return '';
@@ -29,6 +56,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutName, setLogoutName] = useState('');
+  const isLoggingInRef = useRef(false);
 
   const handleSession = useCallback(async (session) => {
     if (session && session.user) {
@@ -49,7 +77,12 @@ export const AuthProvider = ({ children }) => {
             mustChangePassword: data.must_change_password
           });
         } else {
-          await supabase.auth.signOut();
+          clearLastActivity();
+          try {
+            await supabase.auth.signOut();
+          } catch (signOutErr) {
+            console.error('Failed to sign out invalid session', signOutErr);
+          }
           setUser(null);
         }
       } catch (err) {
@@ -57,24 +90,43 @@ export const AuthProvider = ({ children }) => {
         setUser(null);
       }
     } else {
+      clearLastActivity();
       setUser(null);
     }
     setLoading(false);
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const pendingTimers = new Set();
+
     supabase.auth.getSession().then(({ data: { session } }) => {
-      handleSession(session);
+      if (active) {
+        handleSession(session);
+      }
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      handleSession(session);
+      if (isLoggingInRef.current) return;
+      const timerId = setTimeout(() => {
+        pendingTimers.delete(timerId);
+        if (active && !isLoggingInRef.current) {
+          handleSession(session);
+        }
+      }, 0);
+      pendingTimers.add(timerId);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      pendingTimers.forEach((timerId) => clearTimeout(timerId));
+      pendingTimers.clear();
+      subscription.unsubscribe();
+    };
   }, [handleSession]);
 
   const login = async (email, password) => {
+    isLoggingInRef.current = true;
     try {
       const loginEmail = email.trim();
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
@@ -94,16 +146,19 @@ export const AuthProvider = ({ children }) => {
         .single();
 
       if (error || !data) {
+        clearLastActivity();
         await supabase.auth.signOut();
         return { success: false, message: 'User profile not found in system.' };
       }
 
       if (data.status !== 'Active') {
+        clearLastActivity();
         await supabase.auth.signOut();
         return { success: false, message: 'Your account is inactive. Contact administrator.' };
       }
 
       if (data.is_locked) {
+        clearLastActivity();
         await supabase.auth.signOut();
         return { success: false, message: 'Account is locked! Please contact your administrator.' };
       }
@@ -159,36 +214,53 @@ export const AuthProvider = ({ children }) => {
         console.error('Session logging failed', e);
       }
 
+      await logSystemAction(loggedInUser, 'Login', 'User successfully logged in via Supabase Auth');
+      refreshLastActivity();
+      clearLogoutReason();
       setUser(loggedInUser);
-      logSystemAction(loggedInUser, 'Login', 'User successfully logged in via Supabase Auth');
       
       return { success: true, user: loggedInUser };
     } catch (err) {
       console.error(err);
       return { success: false, message: 'Server error during login' };
+    } finally {
+      isLoggingInRef.current = false;
     }
   };
 
   const logout = useCallback(async (reason = null) => {
     setLogoutName(user?.name || 'TravelOps User');
     setIsLoggingOut(true);
+    clearLastActivity();
     
     if (reason) {
       try {
-        sessionStorage.setItem('travelops_logout_reason', reason);
+        sessionStorage.setItem(LOGOUT_REASON_KEY, reason);
       } catch {
         // Ignore
       }
     }
 
     // Remove session from DB
-    const sessionId = localStorage.getItem('travelops_session_id');
-    if (sessionId) {
-      await supabase.from('user_sessions').delete().eq('id', sessionId);
-      localStorage.removeItem('travelops_session_id');
+    try {
+      const sessionId = localStorage.getItem('travelops_session_id');
+      if (sessionId) {
+        try {
+          await supabase.from('user_sessions').delete().eq('id', sessionId);
+        } finally {
+          localStorage.removeItem('travelops_session_id');
+        }
+      }
+    } catch (err) {
+      console.error('Failed to remove user session', err);
     }
 
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error('Failed to sign out from Supabase Auth', err);
+    }
+
     setTimeout(() => {
       setUser(null);
       setIsLoggingOut(false);
