@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -80,7 +80,7 @@ const Login = () => {
     return '';
   });
 
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { isOnline } = useNetworkStatus();
   const navigate = useNavigate();
@@ -92,6 +92,10 @@ const Login = () => {
   } = useZodForm(loginFormSchema, {
     defaultValues: { email: initialEmail, password: '' }
   });
+
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
 
   const isLight = theme === 'light';
   const passwordRegistration = register('password');

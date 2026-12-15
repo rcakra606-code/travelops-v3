@@ -74,6 +74,11 @@ const AuthenticatedWorkspace = ({ showShortcuts, setShowShortcuts }) => {
 
   useEffect(() => {
     if (!loading && !user) {
+      try {
+        localStorage.removeItem('travelops_last_activity');
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
       queryClient.clear();
       void clearOfflineCache();
       return undefined;

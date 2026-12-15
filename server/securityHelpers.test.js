@@ -58,9 +58,11 @@ test('buildCspDirectives configures strict defaults and disables forced https up
   const csp = buildCspDirectives({ supabaseUrl: 'https://demo-proj.supabase.co/rest/v1' });
   assert.equal(csp.directives.upgradeInsecureRequests, null);
   assert.deepEqual(csp.directives.objectSrc, ["'none'"]);
+  assert.deepEqual(csp.directives.workerSrc, ["'self'", 'blob:']);
   assert.ok(csp.directives.connectSrc.includes('https://demo-proj.supabase.co'));
   assert.ok(csp.directives.connectSrc.includes('wss://demo-proj.supabase.co'));
 
   const fallback = buildCspDirectives({ supabaseUrl: 'not-a-valid-url' });
   assert.ok(fallback.directives.connectSrc.includes("'self'"));
+  assert.deepEqual(fallback.directives.workerSrc, ["'self'", 'blob:']);
 });

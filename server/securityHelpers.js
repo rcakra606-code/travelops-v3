@@ -113,6 +113,7 @@ export function buildCspDirectives({ supabaseUrl = '' } = {}) {
       fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
       connectSrc: [...new Set(connectSources)],
+      workerSrc: ["'self'", 'blob:'],
       frameSrc: ["'self'", 'blob:', 'data:'],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
